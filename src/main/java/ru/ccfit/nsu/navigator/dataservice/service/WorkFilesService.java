@@ -7,6 +7,7 @@ import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.CorrectionParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
@@ -22,8 +23,8 @@ import ru.ccfit.nsu.navigator.dataservice.service.persistence.SurveyPersistenceS
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -63,10 +64,20 @@ public class WorkFilesService {
             MultipartFile calculationFile,
             MultipartFile correctionFile
     ) throws IOException {
-        // Предварительная проверка расширений и пустых файлов до чтения содержимого
-        validateFileMetadata(surveyFile, SURVEY_SPEC);
-        validateFileMetadata(calculationFile, CALCULATION_SPEC);
-        validateFileMetadata(correctionFile, WORK_SPEC);
+        // Проверка пустых файлов, расширений и извлечение базового имени без формата
+        String surveyBaseName = extractAndValidateBaseFilename(surveyFile, SURVEY_SPEC);
+        String calculationBaseName = extractAndValidateBaseFilename(calculationFile, CALCULATION_SPEC);
+        String correctionBaseName = extractAndValidateBaseFilename(correctionFile, WORK_SPEC);
+
+        // Сверка базовых имён файлов с учётом регистра
+        if (!Objects.equals(surveyBaseName, calculationBaseName)
+                || !Objects.equals(surveyBaseName, correctionBaseName)) {
+            throw InvalidWorkFilesException.mismatchedFilenames(
+                    surveyFile.getOriginalFilename(),
+                    calculationFile.getOriginalFilename(),
+                    correctionFile.getOriginalFilename()
+            );
+        }
 
         byte[] surveyBytes = surveyFile.getBytes();
         byte[] calculationBytes = calculationFile.getBytes();
@@ -87,30 +98,39 @@ public class WorkFilesService {
 
         WorkFiles files = new WorkFiles(
                 workId,
-                surveyFile.getOriginalFilename(), surveyBytes,
-                calculationFile.getOriginalFilename(), calculationBytes,
-                correctionFile.getOriginalFilename(), workBytes
+                surveyBaseName,
+                surveyBytes,
+                calculationBytes,
+                workBytes
         );
 
         filesRepository.save(files);
         return workId;
     }
 
-    // Проверка непустоты файла и соответствия расширения
-    private void validateFileMetadata(MultipartFile file, ExpectedFileSpec spec) {
+    // Проверка непустоты файла, расширения и выделение базового имени без пути и формата
+    private String extractAndValidateBaseFilename(MultipartFile file, ExpectedFileSpec spec) {
         if (file == null || file.isEmpty()) {
-            throw InvalidFileTypeException.emptyFile(spec.partName(), spec.extension());
+            throw InvalidWorkFilesException.emptyFile(spec.partName(), spec.extension());
         }
 
         String originalFilename = file.getOriginalFilename();
         if (originalFilename == null || originalFilename.isBlank()) {
-            throw InvalidFileTypeException.invalidExtension(spec.partName(), spec.extension(), "");
+            throw InvalidWorkFilesException.invalidExtension(spec.partName(), spec.extension(), "");
         }
 
-        String lowerFilename = originalFilename.toLowerCase(Locale.ROOT);
+        String shortFilename = stripPath(originalFilename);
+        String lowerFilename = shortFilename.toLowerCase(Locale.ROOT);
         if (!lowerFilename.endsWith(spec.extension())) {
-            throw InvalidFileTypeException.invalidExtension(spec.partName(), spec.extension(), originalFilename);
+            throw InvalidWorkFilesException.invalidExtension(spec.partName(), spec.extension(), originalFilename);
         }
+
+        String baseName = shortFilename.substring(0, shortFilename.length() - spec.extension().length());
+        if (baseName.isBlank() || baseName.equals(".") || baseName.equals("..")) {
+            throw InvalidWorkFilesException.invalidExtension(spec.partName(), spec.extension(), originalFilename);
+        }
+
+        return baseName;
     }
 
     // Проверка первых байт на наличие известной сигнатуры другого формата
@@ -121,7 +141,7 @@ public class WorkFilesService {
 
         String actualSignature = new String(bytes, 0, SIGNATURE_LENGTH, StandardCharsets.US_ASCII);
         if (KNOWN_SIGNATURES.contains(actualSignature) && !actualSignature.equals(spec.signature())) {
-            throw InvalidFileTypeException.unexpectedSignature(
+            throw InvalidWorkFilesException.unexpectedSignature(
                     spec.partName(),
                     spec.extension(),
                     spec.signature(),
@@ -140,18 +160,19 @@ public class WorkFilesService {
     public DownloadFileResponse getFile(Long id, String type) {
         WorkFiles files = filesRepository.findById(id)
                 .orElseThrow(() -> new WorkNotFoundException(id));
+        String baseName = files.getFilename();
 
         return switch (type) {
             case "survey" -> new DownloadFileResponse(
-                    files.getSurveyFilename(),
+                    baseName + SURVEY_SPEC.extension(),
                     files.getSurveyFile()
             );
             case "calculation" -> new DownloadFileResponse(
-                    files.getCalculationFilename(),
+                    baseName + CALCULATION_SPEC.extension(),
                     files.getCalculationFile()
             );
             case "work" -> new DownloadFileResponse(
-                    files.getWorkFilename(),
+                    baseName + WORK_SPEC.extension(),
                     files.getWorkFile()
             );
             default -> throw new InvalidFileTypeException(type);
@@ -162,14 +183,14 @@ public class WorkFilesService {
     public byte[] getFilesArchive(Long id) throws IOException {
         WorkFiles files = filesRepository.findById(id)
                 .orElseThrow(() -> new WorkNotFoundException(id));
+        String baseName = sanitizeBaseFilename(files.getFilename());
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
-            Set<String> names = new HashSet<>();
-            addToZip(zip, names, "survey", files.getSurveyFilename(), files.getSurveyFile());
-            addToZip(zip, names, "calculation", files.getCalculationFilename(), files.getCalculationFile());
-            addToZip(zip, names, "work", files.getWorkFilename(), files.getWorkFile());
+            addToZip(zip, baseName + SURVEY_SPEC.extension(), files.getSurveyFile());
+            addToZip(zip, baseName + CALCULATION_SPEC.extension(), files.getCalculationFile());
+            addToZip(zip, baseName + WORK_SPEC.extension(), files.getWorkFile());
         }
 
         return output.toByteArray();
@@ -177,26 +198,25 @@ public class WorkFilesService {
 
     private void addToZip(
             ZipOutputStream zip,
-            Set<String> names,
-            String type,
-            String filename,
+            String entryName,
             byte[] content
     ) throws IOException {
-        String safeName = filename.replace('\\', '/');
-        safeName = safeName.substring(safeName.lastIndexOf('/') + 1);
-        if (safeName.isBlank() || safeName.equals(".") || safeName.equals("..")) {
-            safeName = type + ".bin";
-        }
-        String entryName = safeName;
-        int suffix = 2;
-        if (names.contains(entryName)) entryName = type + "-" + safeName;
-        while (!names.add(entryName)) {
-            entryName = type + "-" + suffix++ + "-" + safeName;
-        }
-
         zip.putNextEntry(new ZipEntry(entryName));
         zip.write(content);
         zip.closeEntry();
+    }
+
+    private String sanitizeBaseFilename(String filename) {
+        String safeName = stripPath(filename);
+        if (safeName.isBlank() || safeName.equals(".") || safeName.equals("..")) {
+            return "work";
+        }
+        return safeName;
+    }
+
+    private String stripPath(String filename) {
+        String normalized = filename.replace('\\', '/');
+        return normalized.substring(normalized.lastIndexOf('/') + 1);
     }
 
     private record ExpectedFileSpec(String partName, String extension, String signature) {

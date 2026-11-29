@@ -13,9 +13,7 @@ public interface WorkFilesRepository extends JpaRepository<WorkFiles, Long> {
     @Query("""
             SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse(
                 f.id,
-                f.surveyFilename,
-                f.calculationFilename,
-                f.workFilename
+                f.filename
             )
             FROM WorkFiles f
             WHERE f.id = :id

@@ -13,6 +13,7 @@ import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
 import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.service.WorkFilesService;
@@ -54,9 +55,7 @@ class WorkControllerTest {
 	void getWorkFilesInfo_shouldReturnWorkFiles() throws Exception {
 		WorkFilesResponse response = new WorkFilesResponse(
 				1L,
-				"#83000235.srv",
-				"#83000235.prm",
-				"#83000235.crm"
+				"#83000235"
 		);
 		when(service.getWorkFilesInfo(eq(1L))).thenReturn(response);
 
@@ -70,9 +69,7 @@ class WorkControllerTest {
 						),
 						responseFields(
 								fieldWithPath("id").description("Уникальный ID работы"),
-								fieldWithPath("surveyFilename").description("Имя файла съёмки"),
-								fieldWithPath("calculationFilename").description("Имя файла проекта"),
-								fieldWithPath("workFilename").description("Имя файла выправки")
+								fieldWithPath("filename").description("Базовое имя файлов работы (без расширения)")
 						)
 				));
 	}
@@ -135,7 +132,44 @@ class WorkControllerTest {
 	}
 
 	@Test
-	void uploadFiles_whenInvalidFileType_shouldReturn400() throws Exception {
+	void uploadFiles_whenEmptyFile_shouldReturn400() throws Exception {
+		// Подготовка частей запроса с пустым файлом съёмки
+		MockMultipartFile surveyFile = new MockMultipartFile(
+				"surveyFile",
+				"#83000235.srv",
+				"application/octet-stream",
+				new byte[0]
+		);
+		MockMultipartFile calculationFile = new MockMultipartFile(
+				"calculationFile",
+				"#83000235.prm",
+				"application/octet-stream",
+				"calculation content".getBytes()
+		);
+		MockMultipartFile correctionFile = new MockMultipartFile(
+				"correctionFile",
+				"#83000235.crm",
+				"application/octet-stream",
+				"work content".getBytes()
+		);
+
+		when(service.saveFiles(any(), any(), any()))
+				.thenThrow(InvalidWorkFilesException.emptyFile("surveyFile", ".srv"));
+
+		mockMvc.perform(multipart("/api/works")
+						.file(surveyFile)
+						.file(calculationFile)
+						.file(correctionFile))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_WORK_FILES"))
+				.andDo(document("work-files/upload-empty-file",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	@Test
+	void uploadFiles_whenInvalidFileFormat_shouldReturn400() throws Exception {
 		// Подготовка частей запроса с неверным расширением файла съёмки
 		MockMultipartFile surveyFile = new MockMultipartFile(
 				"surveyFile",
@@ -157,7 +191,7 @@ class WorkControllerTest {
 		);
 
 		when(service.saveFiles(any(), any(), any()))
-				.thenThrow(InvalidFileTypeException.invalidExtension("surveyFile", ".srv", "#83000235.prm"));
+				.thenThrow(InvalidWorkFilesException.invalidExtension("surveyFile", ".srv", "#83000235.prm"));
 
 		mockMvc.perform(multipart("/api/works")
 						.file(surveyFile)
@@ -165,8 +199,49 @@ class WorkControllerTest {
 						.file(correctionFile))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.status").value(400))
-				.andExpect(jsonPath("$.code").value("INVALID_FILE_TYPE"))
-				.andDo(document("work-files/upload-invalid-file-type",
+				.andExpect(jsonPath("$.code").value("INVALID_WORK_FILES"))
+				.andDo(document("work-files/upload-invalid-format",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	@Test
+	void uploadFiles_whenMismatchedFilenames_shouldReturn400() throws Exception {
+		// Подготовка частей запроса с несовпадающими именами файлов
+		MockMultipartFile surveyFile = new MockMultipartFile(
+				"surveyFile",
+				"#83000235.srv",
+				"application/octet-stream",
+				"survey content".getBytes()
+		);
+		MockMultipartFile calculationFile = new MockMultipartFile(
+				"calculationFile",
+				"#83000236.prm",
+				"application/octet-stream",
+				"calculation content".getBytes()
+		);
+		MockMultipartFile correctionFile = new MockMultipartFile(
+				"correctionFile",
+				"#83000235.crm",
+				"application/octet-stream",
+				"work content".getBytes()
+		);
+
+		when(service.saveFiles(any(), any(), any()))
+				.thenThrow(InvalidWorkFilesException.mismatchedFilenames(
+						"#83000235.srv",
+						"#83000236.prm",
+						"#83000235.crm"
+				));
+
+		mockMvc.perform(multipart("/api/works")
+						.file(surveyFile)
+						.file(calculationFile)
+						.file(correctionFile))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_WORK_FILES"))
+				.andDo(document("work-files/upload-mismatched-filenames",
 						preprocessResponse(prettyPrint())
 				));
 	}

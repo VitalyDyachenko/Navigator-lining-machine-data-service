@@ -3,11 +3,14 @@ package ru.ccfit.nsu.navigator.dataservice.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.CrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.PrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
@@ -18,7 +21,13 @@ import ru.ccfit.nsu.navigator.dataservice.service.persistence.CalculationPersist
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.CorrectionPersistenceService;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.SurveyPersistenceService;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -51,10 +60,10 @@ class WorkFilesServiceTest {
 	}
 
 	@Test
-	void shouldParseAndPersistAllThreeFiles() throws Exception {
-		MockMultipartFile srvFile = loadMultipart("surveyFile", "srv2.srv", "/srv/srv2.srv");
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "prm2.prm", "/prm/prm2.prm");
-		MockMultipartFile crmFile = loadMultipart("workFile", "crm2.crm", "/crm/crm2.crm");
+	void shouldParseAndPersistAllThreeFilesWithSingleBaseFilename() throws Exception {
+		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.srv", "/srv/srv2.srv");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
 
 		when(surveyPersistenceService.save(any(SrvSurvey.class))).thenReturn(77L);
 
@@ -64,15 +73,18 @@ class WorkFilesServiceTest {
 		verify(surveyPersistenceService).save(any(SrvSurvey.class));
 		verify(calculationPersistenceService).save(eq(77L), any(SrvSurvey.class), any(PrmCalculation.class));
 		verify(correctionPersistenceService).save(eq(77L), any(SrvSurvey.class), any(CrmCorrection.class));
-		verify(filesRepository).save(any(WorkFiles.class));
+
+		ArgumentCaptor<WorkFiles> filesCaptor = ArgumentCaptor.forClass(WorkFiles.class);
+		verify(filesRepository).save(filesCaptor.capture());
+		assertEquals("work2", filesCaptor.getValue().getFilename());
 	}
 
 	@Test
 	void shouldFailBeforeAnyPersistenceWhenCrmIsInvalid() throws Exception {
-		MockMultipartFile srvFile = loadMultipart("surveyFile", "srv2.srv", "/srv/srv2.srv");
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "prm2.prm", "/prm/prm2.prm");
+		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.srv", "/srv/srv2.srv");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
 		MockMultipartFile brokenCrm = new MockMultipartFile(
-				"workFile", "broken.crm", "application/octet-stream", new byte[]{1, 2, 3}
+				"correctionFile", "work2.crm", "application/octet-stream", new byte[]{1, 2, 3}
 		);
 
 		assertThrows(CrmParsingException.class, () -> service.saveFiles(srvFile, prmFile, brokenCrm));
@@ -86,9 +98,9 @@ class WorkFilesServiceTest {
 
 	@Test
 	void shouldNotSaveWorkFilesWhenCalculationValidationFails() throws Exception {
-		MockMultipartFile srvFile = loadMultipart("surveyFile", "srv.srv", "/srv/srv.srv");
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "prm.prm", "/prm/prm.prm");
-		MockMultipartFile crmFile = loadMultipart("workFile", "crm.crm", "/crm/crm.crm");
+		MockMultipartFile srvFile = loadMultipart("surveyFile", "work1.srv", "/srv/srv.srv");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work1.prm", "/prm/prm.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work1.crm", "/crm/crm.crm");
 
 		when(surveyPersistenceService.save(any(SrvSurvey.class))).thenReturn(88L);
 		doThrow(new PrmParsingException("mismatch"))
@@ -99,35 +111,29 @@ class WorkFilesServiceTest {
 		verifyNoInteractions(correctionPersistenceService, filesRepository);
 	}
 
-	private MockMultipartFile loadMultipart(String partName, String filename, String resourcePath) throws Exception {
-		try (InputStream input = getClass().getResourceAsStream(resourcePath)) {
-			if (input == null) {
-				throw new IllegalStateException("Test file not found: " + resourcePath);
-			}
-			return new MockMultipartFile(partName, filename, "application/octet-stream", input.readAllBytes());
-		}
-	}
-
 	@Test
-	void shouldAcceptUppercaseExtensions() throws Exception {
-		MockMultipartFile srvFile = loadMultipart("surveyFile", "SRV2.SRV", "/srv/srv2.srv");
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "PRM2.PRM", "/prm/prm2.prm");
-		MockMultipartFile crmFile = loadMultipart("workFile", "CRM2.CRM", "/crm/crm2.crm");
+	void shouldAcceptUppercaseExtensionsWithMatchingCaseSensitiveBaseName() throws Exception {
+		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.SRV", "/srv/srv2.srv");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.PRM", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.CRM", "/crm/crm2.crm");
 
 		when(surveyPersistenceService.save(any(SrvSurvey.class))).thenReturn(99L);
 
 		Long workId = service.saveFiles(srvFile, prmFile, crmFile);
 
 		assertEquals(99L, workId);
+		ArgumentCaptor<WorkFiles> filesCaptor = ArgumentCaptor.forClass(WorkFiles.class);
+		verify(filesRepository).save(filesCaptor.capture());
+		assertEquals("work2", filesCaptor.getValue().getFilename());
 	}
 
 	@Test
-	void shouldRejectWrongFileExtensionWithInvalidFileTypeException() throws Exception {
-		MockMultipartFile wrongSrv = loadMultipart("surveyFile", "crm2.crm", "/crm/crm2.crm");
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "prm2.prm", "/prm/prm2.prm");
-		MockMultipartFile crmFile = loadMultipart("workFile", "crm2.crm", "/crm/crm2.crm");
+	void shouldRejectWrongFileExtensionWithInvalidWorkFilesException() throws Exception {
+		MockMultipartFile wrongSrv = loadMultipart("surveyFile", "work2.crm", "/crm/crm2.crm");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
 
-		assertThrows(InvalidFileTypeException.class, () -> service.saveFiles(wrongSrv, prmFile, crmFile));
+		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(wrongSrv, prmFile, crmFile));
 		verifyNoInteractions(
 				surveyPersistenceService,
 				calculationPersistenceService,
@@ -138,11 +144,11 @@ class WorkFilesServiceTest {
 
 	@Test
 	void shouldRejectForeignKnownSignatureEvenWithValidExtension() throws Exception {
-		MockMultipartFile spoofedSrv = loadMultipart("surveyFile", "fake.srv", "/crm/crm2.crm");
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "prm2.prm", "/prm/prm2.prm");
-		MockMultipartFile crmFile = loadMultipart("workFile", "crm2.crm", "/crm/crm2.crm");
+		MockMultipartFile spoofedSrv = loadMultipart("surveyFile", "work2.srv", "/crm/crm2.crm");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
 
-		assertThrows(InvalidFileTypeException.class, () -> service.saveFiles(spoofedSrv, prmFile, crmFile));
+		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(spoofedSrv, prmFile, crmFile));
 		verifyNoInteractions(
 				surveyPersistenceService,
 				calculationPersistenceService,
@@ -152,19 +158,74 @@ class WorkFilesServiceTest {
 	}
 
 	@Test
-	void shouldRejectEmptyFileWithInvalidFileTypeException() throws Exception {
+	void shouldRejectEmptyFileWithInvalidWorkFilesException() throws Exception {
 		MockMultipartFile emptySrv = new MockMultipartFile(
-				"surveyFile", "empty.srv", "application/octet-stream", new byte[0]
+				"surveyFile", "work2.srv", "application/octet-stream", new byte[0]
 		);
-		MockMultipartFile prmFile = loadMultipart("calculationFile", "prm2.prm", "/prm/prm2.prm");
-		MockMultipartFile crmFile = loadMultipart("workFile", "crm2.crm", "/crm/crm2.crm");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
 
-		assertThrows(InvalidFileTypeException.class, () -> service.saveFiles(emptySrv, prmFile, crmFile));
+		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(emptySrv, prmFile, crmFile));
 		verifyNoInteractions(
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
 				filesRepository
 		);
+	}
+
+	@Test
+	void shouldRejectMismatchedOrDifferentCaseFilenames() throws Exception {
+		MockMultipartFile srvFile = loadMultipart("surveyFile", "Work2.srv", "/srv/srv2.srv");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
+
+		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(srvFile, prmFile, crmFile));
+		verifyNoInteractions(
+				surveyPersistenceService,
+				calculationPersistenceService,
+				correctionPersistenceService,
+				filesRepository
+		);
+	}
+
+	@Test
+	void shouldRestoreExtensionOnDownloadAndArchive() throws Exception {
+		WorkFiles stored = new WorkFiles(
+				10L,
+				"#83000235",
+				new byte[]{1},
+				new byte[]{2},
+				new byte[]{3}
+		);
+		when(filesRepository.findById(10L)).thenReturn(Optional.of(stored));
+
+		DownloadFileResponse survey = service.getFile(10L, "survey");
+		DownloadFileResponse calc = service.getFile(10L, "calculation");
+		DownloadFileResponse work = service.getFile(10L, "work");
+
+		assertEquals("#83000235.srv", survey.filename());
+		assertEquals("#83000235.prm", calc.filename());
+		assertEquals("#83000235.crm", work.filename());
+		assertThrows(InvalidFileTypeException.class, () -> service.getFile(10L, "unknown"));
+
+		byte[] zipBytes = service.getFilesArchive(10L);
+		Set<String> entryNames = new HashSet<>();
+		try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+			ZipEntry entry;
+			while ((entry = zis.getNextEntry()) != null) {
+				entryNames.add(entry.getName());
+			}
+		}
+		assertEquals(Set.of("#83000235.srv", "#83000235.prm", "#83000235.crm"), entryNames);
+	}
+
+	private MockMultipartFile loadMultipart(String partName, String filename, String resourcePath) throws Exception {
+		try (InputStream input = getClass().getResourceAsStream(resourcePath)) {
+			if (input == null) {
+				throw new IllegalStateException("Test file not found: " + resourcePath);
+			}
+			return new MockMultipartFile(partName, filename, "application/octet-stream", input.readAllBytes());
+		}
 	}
 }

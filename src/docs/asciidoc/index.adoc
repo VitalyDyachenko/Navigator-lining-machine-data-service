@@ -49,20 +49,27 @@
 :op-title: Загрузить файлы работы
 :op-id: work-files/upload
 :op-note: Требования к входным файлам: + \
-`surveyFile` — файл съёмки с расширением `.srv` (сигнатура `NavSRV`) + \
-`calculationFile` — файл проекта с расширением `.prm` (сигнатура `NavPRM`) + \
-`correctionFile` — файл выправки с расширением `.crm` (сигнатура `NavCRM`) + \
+'surveyFile' — файл съёмки с расширением '.srv' (сигнатура 'NavSRV') + \
+'calculationFile' — файл проекта с расширением '.prm' (сигнатура 'NavPRM') + \
+'correctionFile' — файл выправки с расширением '.crm' (сигнатура 'NavCRM') + \
 Максимальный размер 1 файла: 10 МБ + \
 Максимальный суммарный размер всех файлов: 30 МБ + \
 Сервер физически не принимает файлы большего размера и сбрасывает сетевое соединение. Фронтенд обязан проверять размер до отправки запроса.
 include::templates/endpoint.adoc[]
 ==== Ошибки
-:err-title: Неверный тип или формат файла
-:err-id: work-files/upload-invalid-file-type
+:err-title: Пустой файл в запросе
+:err-id: work-files/upload-empty-file
 include::templates/error.adoc[]
-:err-title: Ошибка разбора или согласованности файлов
+:err-title: Неверный формат или расширение файла
+:err-id: work-files/upload-invalid-format
+include::templates/error.adoc[]
+:err-title: Несовпадающие имена файлов работы
+:err-id: work-files/upload-mismatched-filenames
+include::templates/error.adoc[]
+:err-title: Ошибка парсинга
 :err-id: work-files/upload-parser-error
 include::templates/error.adoc[]
+
 
 :op-title: Получить информацию о файлах работы
 :op-id: work-files/get-info
