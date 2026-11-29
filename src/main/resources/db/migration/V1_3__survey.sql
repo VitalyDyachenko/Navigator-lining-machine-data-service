@@ -8,6 +8,9 @@ CREATE TABLE survey
 
     channel_mask INTEGER NOT NULL,
 
+    start_km INTEGER, start_m SMALLINT, start_mm SMALLINT,
+    end_km INTEGER, end_m SMALLINT, end_mm SMALLINT,
+
     machine_params_id BIGINT NOT NULL REFERENCES machine_params (id),
 
         -- =========== Flag
@@ -31,20 +34,6 @@ CREATE TABLE survey
     trip_check_code SMALLINT,
     trip_checked BOOLEAN
     -- ======================
-);
-
-CREATE TABLE geo_coord
-(
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-
-    work_id BIGINT NOT NULL REFERENCES survey(work_id),
-    point_index INTEGER NOT NULL,
-
-    latitude DOUBLE PRECISION NOT NULL,
-    longitude DOUBLE PRECISION NOT NULL,
-    altitude DOUBLE PRECISION NOT NULL,
-
-    CONSTRAINT uq_geo_point UNIQUE (work_id, point_index)
 );
 
 CREATE TABLE survey_fragment

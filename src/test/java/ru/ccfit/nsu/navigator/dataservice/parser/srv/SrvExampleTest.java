@@ -1,15 +1,19 @@
 package ru.ccfit.nsu.navigator.dataservice.parser.srv;
 
 import org.junit.jupiter.api.Test;
-import ru.ccfit.nsu.navigator.dataservice.parser.SrvBinaryReader;
+import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.BinaryReader;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.GeoCoordinateParser;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.MarkerParser;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.model.GeoCoordinate;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvHeader;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvMachine;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurveyFlags;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.channelInfo.SrvChannelInfo;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.marker.SrvMarker;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.model.MachineData;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.model.SurveyFlags;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.model.ChannelInfo;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.model.marker.MarkerData;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.rfid.SrvRfid;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.track.SrvDefect;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.track.SrvTrack;
+import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.vpiD.SrvDefect;
+import ru.ccfit.nsu.navigator.dataservice.parser.common.model.track.TrackData;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.vpiD.*;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.vpiH.SrvVpiHeader;
 
@@ -34,15 +38,16 @@ class SrvExampleTest {
             }
             data = input.readAllBytes();
         }
-        SrvBinaryReader reader = new SrvBinaryReader(data);
+        BinaryReader reader = new BinaryReader(data, SrvParsingException::new);
+
 
         SrvHeaderParser parser = new SrvHeaderParser();
 
         SrvHeader header = parser.parse(reader);
 
-        SrvTrack track = header.track();
+        TrackData track = header.track();
         SrvVpiHeader vpi = header.vpi();
-        SrvChannelInfo[] channels = header.channels();
+        ChannelInfo[] channels = header.channels();
 
         assertEquals("NavSRV", header.signature());
         assertEquals(0x0605, header.version());
@@ -51,7 +56,7 @@ class SrvExampleTest {
                 header.surveyTime()
         );
 
-        SrvMachine machine = header.machine();
+        MachineData machine = header.machine();
 
         assertEquals(1, machine.rawType());
         assertEquals(0, machine.machineType());
@@ -74,7 +79,7 @@ class SrvExampleTest {
                 machine.trolleyArms()
         );
 
-        SrvSurveyFlags flags = header.flags();
+        SurveyFlags flags = header.flags();
 
         assertFalse(flags.againstPicketage());
         assertFalse(flags.movingBackward());
@@ -205,9 +210,9 @@ class SrvExampleTest {
         assertEquals(143856, reader.position());
 
         // ===== tsMARKER — маркеры съёмки =====
-        SrvMarkerParser markerParser = new SrvMarkerParser();
+        MarkerParser markerParser = new MarkerParser();
 
-        List<SrvMarker> markers = markerParser.parse(
+        List<MarkerData> markers = markerParser.parse(
                 reader,
                 header.markerCount(),
                 header.stepCount()
@@ -215,7 +220,7 @@ class SrvExampleTest {
 
         assertEquals(1, markers.size());
 
-        SrvMarker marker = markers.getFirst();
+        MarkerData marker = markers.getFirst();
 
         // Type = 14 — стрелка, остряк.
         assertEquals(14, marker.type());
@@ -635,8 +640,8 @@ class SrvExampleTest {
 
         // ===== tsGEO_COORD — GNSS-координаты оси пути =====
 
-        List<SrvGeoCoordinate> coordinates =
-                vpiDataParser.parseGeoCoordinates(
+        List<GeoCoordinate> coordinates =
+                new GeoCoordinateParser().parse(
                         reader,
                         header.vpi().geoCoordCount()
                 );
@@ -644,21 +649,21 @@ class SrvExampleTest {
         assertEquals(11902, coordinates.size());
 
         // Первая GNSS-точка.
-        SrvGeoCoordinate first_geo = coordinates.get(0);
+        GeoCoordinate first_geo = coordinates.get(0);
 
         assertEquals(55.11728140147731, first_geo.latitude());
         assertEquals(83.00798073517092, first_geo.longitude());
         assertEquals(0.0, first_geo.altitude());
 
         // Вторая GNSS-точка.
-        SrvGeoCoordinate second = coordinates.get(1);
+        GeoCoordinate second = coordinates.get(1);
 
         assertEquals(55.11728770953188, second.latitude());
         assertEquals(83.0079863212119, second.longitude());
         assertEquals(0.0, second.altitude());
 
         // Последняя GNSS-точка.
-        SrvGeoCoordinate last_geo = coordinates.get(11901);
+        GeoCoordinate last_geo = coordinates.get(11901);
 
         assertEquals(55.152011147838394, last_geo.latitude());
         assertEquals(83.10564274661138, last_geo.longitude());

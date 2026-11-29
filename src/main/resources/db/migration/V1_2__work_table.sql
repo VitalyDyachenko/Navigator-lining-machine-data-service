@@ -9,9 +9,6 @@ CREATE TABLE work
     track_number VARCHAR(7),
     adm_code SMALLINT,
 
-    start_km INTEGER, start_m SMALLINT, start_mm SMALLINT,
-    end_km INTEGER, end_m SMALLINT, end_mm SMALLINT,
-
     step_size_mm INTEGER NOT NULL,
     step_count BIGINT NOT NULL
 );
@@ -20,13 +17,10 @@ CREATE TABLE work_files
 (
     id BIGINT PRIMARY KEY REFERENCES work(id),
 
-    survey_filename      VARCHAR(255) NOT NULL,
+    filename      VARCHAR(255) NOT NULL,
+
     survey_file          BYTEA        NOT NULL,
-
-    calculation_filename VARCHAR(255) NOT NULL,
     calculation_file     BYTEA        NOT NULL,
-
-    work_filename        VARCHAR(255) NOT NULL,
     work_file            BYTEA        NOT NULL
 );
 
@@ -52,3 +46,19 @@ CREATE TABLE station_position
 
     PRIMARY KEY (work_id, station_order)
 );
+
+CREATE TABLE geo_coord
+(
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    work_id BIGINT NOT NULL REFERENCES work(id),
+    is_project BOOLEAN NOT NULL, -- true - prm, false - srv
+    point_index INTEGER NOT NULL,
+
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+    altitude DOUBLE PRECISION NOT NULL,
+
+    CONSTRAINT uq_geo_point UNIQUE (work_id, is_project, point_index)
+);
+

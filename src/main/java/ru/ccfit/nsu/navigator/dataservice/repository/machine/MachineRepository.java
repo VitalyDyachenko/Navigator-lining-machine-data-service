@@ -1,4 +1,3 @@
-
 package ru.ccfit.nsu.navigator.dataservice.repository.machine;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,22 +10,24 @@ import java.util.Optional;
 
 public interface MachineRepository extends JpaRepository<Machine, Long> {
 
-    Optional<Machine> findByNumberAndNameAndTypeId(
+    Optional<Machine> findByNumberAndNameAndTypeIdAndSingleCableCorrection(
             Long number,
             String name,
-            Short typeId
+            Short typeId,
+            boolean singleCableCorrection
     );
 
     @Modifying
     @Query(value = """
-            INSERT INTO machine (number, name, type_id)
-            VALUES (:number, :name, :typeId)
+            INSERT INTO machine (number, name, type_id, single_cable_correction)
+            VALUES (:number, :name, :typeId, :singleCableCorrection)
             ON CONFLICT ON CONSTRAINT uq_machine_identity
             DO NOTHING
             """, nativeQuery = true)
     int insertIfMissing(
             @Param("number") Long number,
             @Param("name") String name,
-            @Param("typeId") Short typeId
+            @Param("typeId") Short typeId,
+            @Param("singleCableCorrection") boolean singleCableCorrection
     );
 }
