@@ -8,6 +8,10 @@ CREATE TABLE calculation
     computer_name VARCHAR(24),
 
     channel_mask INTEGER NOT NULL,
+
+    start_km INTEGER, start_m SMALLINT, start_mm SMALLINT,
+    end_km INTEGER, end_m SMALLINT, end_mm SMALLINT,
+
     otvod_count INTEGER NOT NULL,
 
     machine_params_id BIGINT NOT NULL REFERENCES machine_params (id),
@@ -123,17 +127,6 @@ VALUES
     (2, 'ПЦД'),
     (3, 'ПЧ');
 
-CREATE TABLE otvod_geometry_type
-(
-    id SMALLINT PRIMARY KEY,
-    name VARCHAR(30) NOT NULL
-);
-INSERT INTO otvod_geometry_type (id, name)
-VALUES
-    (1, 'План'),
-    (2, 'Уровень'),
-    (4, 'Профиль');
-
 CREATE TABLE calculation_otvod
 (
     id                           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -149,7 +142,11 @@ CREATE TABLE calculation_otvod
     is_proportional              BOOLEAN  NOT NULL,
     is_corrected                 BOOLEAN  NOT NULL,
 
-    geometry_type_id             SMALLINT NOT NULL REFERENCES otvod_geometry_type (id),
+    -- Mask
+    is_plane                     BOOLEAN  NOT NULL,
+    is_level                     BOOLEAN  NOT NULL,
+    is_profile                   BOOLEAN  NOT NULL,
+
     mode_id                      SMALLINT NOT NULL REFERENCES otvod_mode (id),
     source_id                    SMALLINT NOT NULL REFERENCES otvod_source (id),
 
