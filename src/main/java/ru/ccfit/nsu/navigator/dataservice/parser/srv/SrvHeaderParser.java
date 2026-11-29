@@ -21,6 +21,7 @@ public class SrvHeaderParser {
             );
         }
 
+        //todo !!!!!ВАЖНО пока нет проверок версий и ветвления кода в зависимости от нее
         int version = reader.readUnsignedShort();
 
         LocalDateTime surveyTime = new TimeParser().parse(reader);
