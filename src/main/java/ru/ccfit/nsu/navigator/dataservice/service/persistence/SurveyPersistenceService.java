@@ -96,13 +96,37 @@ public class SurveyPersistenceService {
     private void validateTrackReferences(TrackData track) {
         int directionId = track.direction().sourceId();
 
-        if ((track.mainTrack().directionSourceId() != 0
-                && track.mainTrack().directionSourceId() != directionId)
-                || track.peregon().directionSourceId() != directionId
-                || track.peregon().startStationSourceId() != track.station1().sourceId()
-                || track.peregon().endStationSourceId() != track.station2().sourceId()) {
+        if (track.mainTrack().directionSourceId() != 0
+                && track.mainTrack().directionSourceId() != directionId) {
+            throw new SrvParsingException(
+                    "Inconsistent railway references in SRV: mainTrack.directionSourceId="
+                            + track.mainTrack().directionSourceId()
+                            + " does not match direction.sourceId=" + directionId
+            );
+        }
 
-            throw new SrvParsingException("Inconsistent railway references in SRV");
+        if (track.peregon().directionSourceId() != directionId) {
+            throw new SrvParsingException(
+                    "Inconsistent railway references in SRV: peregon.directionSourceId="
+                            + track.peregon().directionSourceId()
+                            + " does not match direction.sourceId=" + directionId
+            );
+        }
+
+        if (track.peregon().startStationSourceId() != track.station1().sourceId()) {
+            throw new SrvParsingException(
+                    "Inconsistent railway references in SRV: peregon.startStationSourceId="
+                            + track.peregon().startStationSourceId()
+                            + " does not match station1.sourceId=" + track.station1().sourceId()
+            );
+        }
+
+        if (track.peregon().endStationSourceId() != track.station2().sourceId()) {
+            throw new SrvParsingException(
+                    "Inconsistent railway references in SRV: peregon.endStationSourceId="
+                            + track.peregon().endStationSourceId()
+                            + " does not match station2.sourceId=" + track.station2().sourceId()
+            );
         }
 
         validateStationPositionReferences(
@@ -128,17 +152,20 @@ public class SurveyPersistenceService {
     ) {
         if (position.stationSourceId() != expectedStationSourceId) {
             throw new SrvParsingException(
-                    positionName + ": station source ID mismatch"
+                    positionName + ": station source ID mismatch (actual="
+                            + position.stationSourceId()
+                            + ", expected=" + expectedStationSourceId + ")"
             );
         }
 
         if (position.mainTrackSourceId() != expectedMainTrackSourceId) {
             throw new SrvParsingException(
-                    positionName + ": main track source ID mismatch"
+                    positionName + ": main track source ID mismatch (actual="
+                            + position.mainTrackSourceId()
+                            + ", expected=" + expectedMainTrackSourceId + ")"
             );
         }
     }
-
     private Work saveWork(SrvHeader header, Machine machine,
                           MainTrack mainTrack, Peregon peregon) {
         TrackData track = header.track();

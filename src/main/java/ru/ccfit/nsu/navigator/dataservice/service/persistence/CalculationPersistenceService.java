@@ -116,16 +116,27 @@ public class CalculationPersistenceService {
 
 	private void validateMachineIdentity(MachineData srvMachine, MachineData prmMachine) {
 		if (srvMachine.machineType() != prmMachine.machineType()
+				|| srvMachine.singleCableCorrection() != prmMachine.singleCableCorrection()
 				|| srvMachine.number() != prmMachine.number()
 				|| !Objects.equals(srvMachine.name(), prmMachine.name())) {
-			throw new PrmParsingException("Machine identity mismatch with SRV");
+			throw new PrmParsingException(
+					"Machine identity mismatch with SRV: PRM=" + formatMachineIdentity(prmMachine)
+							+ ", SRV=" + formatMachineIdentity(srvMachine)
+			);
 		}
 	}
 
+	private String formatMachineIdentity(MachineData machine) {
+		return "{type=" + machine.machineType()
+				+ ", singleCable=" + machine.singleCableCorrection()
+				+ ", number=" + machine.number()
+				+ ", name='" + machine.name() + "'}";
+	}
+
 	private void validateTrackConsistency(TrackData srvTrack, TrackData prmTrack) {
-		if (!srvTrack.hasSameMetadata(prmTrack)) {
-			throw new PrmParsingException("Track metadata mismatch with SRV");
-		}
+		srvTrack.findMetadataMismatch(prmTrack).ifPresent(mismatch -> {
+			throw new PrmParsingException("Track metadata mismatch with SRV: " + mismatch);
+		});
 	}
 
 	private void saveCalculation(Long workId, MachineParams params, PrmHeader header) {

@@ -3,6 +3,7 @@ package ru.ccfit.nsu.navigator.dataservice.parser.common.model;
 public record MachineData(
         int rawType,
         int machineType,
+        boolean singleCableCorrection,
         String name,
         long number,
 

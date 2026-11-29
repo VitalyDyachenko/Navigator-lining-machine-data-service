@@ -202,6 +202,7 @@ class CalculationPersistenceServiceTest {
 		MachineData alteredParamsMachine = new MachineData(
 				h.machine().rawType(),
 				h.machine().machineType(),
+				h.machine().singleCableCorrection(),
 				h.machine().name(),
 				h.machine().number(),
 				!h.machine().continuousCorrection(),

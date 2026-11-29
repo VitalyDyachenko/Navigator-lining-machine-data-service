@@ -23,7 +23,7 @@ public class MachinePersistenceService {
 	}
 
 	public Machine getOrCreateMachine(MachineData source) {
-		if (source.machineType() < 0 || source.machineType() > 4) {
+		if (source.machineType() < 0 || source.machineType() > 3) {
 			throw new ParserException("Unsupported machine type: " + source.machineType());
 		}
 
@@ -32,18 +32,19 @@ public class MachinePersistenceService {
 		machineRepository.insertIfMissing(
 				source.number(),
 				source.name(),
-				typeId
+				typeId,
+				source.singleCableCorrection()
 		);
 
-		return machineRepository.findByNumberAndNameAndTypeId(
+		return machineRepository.findByNumberAndNameAndTypeIdAndSingleCableCorrection(
 				source.number(),
 				source.name(),
-				typeId
+				typeId,
+				source.singleCableCorrection()
 		).orElseThrow(() -> new IllegalStateException(
 				"Machine not found after insertIfMissing"
 		));
 	}
-
 	public MachineParams getOrCreateMachineParams(Machine machine, MachineData source) {
 		MachineParams params = new MachineParams(
 				machine,

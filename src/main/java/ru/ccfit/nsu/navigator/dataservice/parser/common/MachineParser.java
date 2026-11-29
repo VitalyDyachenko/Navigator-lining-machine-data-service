@@ -33,7 +33,8 @@ public class MachineParser {
 
 		return new MachineData(
 				rawType,
-				(rawType >>> 5) & 0b111,
+				(rawType >>> 5) & 0b11,
+				((rawType >>> 7) & 1) != 0,
 				name,
 				number,
 				((rawType >>> 4) & 1) != 0,

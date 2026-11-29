@@ -87,8 +87,7 @@ VALUES
     (0, 'Рихтовочная/Путеизмеритель'),
     (1, 'ВПО'),
     (2, 'ВПР'),
-    (3, 'ВПРС'),
-    (4, 'ДСП');
+    (3, 'ВПРС');
 
 -- TODO могут ли меняться геометрические параметры у машин
 
@@ -98,9 +97,10 @@ CREATE TABLE machine
     number BIGINT,
     name VARCHAR(24),
     type_id SMALLINT REFERENCES machine_type(id),
+    single_cable_correction BOOLEAN NOT NULL,
 
     CONSTRAINT uq_machine_identity
-        UNIQUE NULLS NOT DISTINCT (number, name, type_id)
+        UNIQUE NULLS NOT DISTINCT (number, name, type_id, single_cable_correction )
 );
 
 CREATE TABLE machine_params

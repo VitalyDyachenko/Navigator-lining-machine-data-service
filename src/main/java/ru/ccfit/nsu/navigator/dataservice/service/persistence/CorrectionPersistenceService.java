@@ -114,18 +114,31 @@ public class CorrectionPersistenceService {
 	}
 
 	private void validateTrackConsistency(TrackData srvTrack, TrackData crmTrack) {
-		if (!srvTrack.hasSameMetadata(crmTrack)) {
-			throw new CrmParsingException("Track metadata mismatch with SRV");
-		}
+		srvTrack.findMetadataMismatch(crmTrack).ifPresent(mismatch -> {
+			throw new CrmParsingException("Track metadata mismatch with SRV: " + mismatch);
+		});
 	}
 
 	private void validateMachineIdentity(MachineData srvMachine, MachineData crmMachine, String source) {
 		if (srvMachine.machineType() != crmMachine.machineType()
+				|| srvMachine.singleCableCorrection() != crmMachine.singleCableCorrection()
 				|| srvMachine.number() != crmMachine.number()
 				|| !Objects.equals(srvMachine.name(), crmMachine.name())) {
-			throw new CrmParsingException("Machine identity mismatch with SRV in " + source);
+			throw new CrmParsingException(
+					"Machine identity mismatch with SRV in " + source
+							+ ": CRM=" + formatMachineIdentity(crmMachine)
+							+ ", SRV=" + formatMachineIdentity(srvMachine)
+			);
 		}
 	}
+
+	private String formatMachineIdentity(MachineData machine) {
+		return "{type=" + machine.machineType()
+				+ ", singleCable=" + machine.singleCableCorrection()
+				+ ", number=" + machine.number()
+				+ ", name='" + machine.name() + "'}";
+	}
+
 
 	private void saveCorrection(Long workId, CrmHeader header) {
 		validateChannelMask(header.channelMask(), "header");
@@ -164,7 +177,7 @@ public class CorrectionPersistenceService {
 		CrmFragmentHeader header = source.header();
 		CrmFragmentData data = source.data();
 
-		validateFragmentHeader(header);
+		validateFragmentHeader(fragmentIndex, header);
 
 		Machine machine = machinePersistenceService.getOrCreateMachine(header.machine());
 		MachineParams params = machinePersistenceService.getOrCreateMachineParams(machine, header.machine());
@@ -231,25 +244,33 @@ public class CorrectionPersistenceService {
 		saveControlPoints(fragmentId, data.controlPoints());
 	}
 
-	private void validateFragmentHeader(CrmFragmentHeader header) {
-		validatePicket(header.startPicket(), "start");
-		validatePicket(header.endPicket(), "end");
+	private void validateFragmentHeader(int fragmentIndex, CrmFragmentHeader header) {
+		String fragmentPrefix = "fragment " + fragmentIndex;
+
+		validatePicket(header.startPicket(), fragmentPrefix + " start");
+		validatePicket(header.endPicket(), fragmentPrefix + " end");
 
 		if (header.startPosStepTenths() > header.endPosStepTenths()) {
-			throw new CrmParsingException("Invalid IdPOS order in fragment");
+			throw new CrmParsingException(
+					"Invalid IdPOS order in " + fragmentPrefix
+							+ ": startPosStepTenths=" + header.startPosStepTenths()
+							+ ", endPosStepTenths=" + header.endPosStepTenths()
+			);
 		}
 
 		CrmFragmentFlags flags = header.flags();
-		validatePress(flags.press(), "fragment");
-		validateIntertrackSpace(flags.intertrackSpace(), "fragment");
-		validateChannelMask(header.channelMask(), "fragment");
+		validatePress(flags.press(), fragmentPrefix);
+		validateIntertrackSpace(flags.intertrackSpace(), fragmentPrefix);
+		validateChannelMask(header.channelMask(), fragmentPrefix);
 
 		if (header.remarkMask() < 0 || header.remarkMask() > MAX_REMARK_MASK) {
-			throw new CrmParsingException("Unsupported remark mask: " + header.remarkMask());
+			throw new CrmParsingException(
+					"Unsupported remark mask in " + fragmentPrefix + ": " + header.remarkMask()
+			);
 		}
 
-		validateTrackElementType(header.startElementType(), "start");
-		validateTrackElementType(header.endElementType(), "end");
+		validateTrackElementType(header.startElementType(), fragmentPrefix + " start");
+		validateTrackElementType(header.endElementType(), fragmentPrefix + " end");
 	}
 
 	private void validatePicket(PicketPosition position, String boundary) {
@@ -454,7 +475,12 @@ public class CorrectionPersistenceService {
 				throw new CrmParsingException("Unsupported control point tempCtrl: " + item.tempCtrl());
 			}
 			if (item.interfaceRegulators().length != 8 || item.externalRegulators().length != 5) {
-				throw new CrmParsingException("Invalid control point regulator array size");
+				throw new CrmParsingException(
+						"Invalid control point regulator array size: interfaceRegulators="
+								+ item.interfaceRegulators().length
+								+ " (expected 8), externalRegulators="
+								+ item.externalRegulators().length + " (expected 5)"
+				);
 			}
 
 			points.add(new CorrectionControlPoint(

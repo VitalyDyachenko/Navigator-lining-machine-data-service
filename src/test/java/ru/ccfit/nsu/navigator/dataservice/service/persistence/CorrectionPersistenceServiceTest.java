@@ -239,8 +239,8 @@ class CorrectionPersistenceServiceTest {
 		CrmFragment baseFrag = base.fragments().getFirst();
 		CrmFragmentHeader fh = baseFrag.header();
 		MachineData wrongMachine = new MachineData(
-				fh.machine().rawType(), fh.machine().machineType(), fh.machine().name(),
-				fh.machine().number() + 1,
+				fh.machine().rawType(), fh.machine().machineType(), fh.machine().singleCableCorrection(),
+				fh.machine().name(), fh.machine().number() + 1,
 				fh.machine().continuousCorrection(), fh.machine().profileEnabled(),
 				fh.machine().planeSatellite(), fh.machine().tampingSleepers(),
 				fh.machine().alignmentArms(), fh.machine().levelingArms(),
