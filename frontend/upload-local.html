@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Загрузка файлов</title>
+  <script src="js/upload.js" defer></script>
+</head>
+
+<body>
+  <main>
+    <form id="upload-form">
+      <p><label>Съёмка <input type="file" name="surveyFile" required></label></p>
+      <p><label>Проект <input type="file" name="calculationFile" required></label></p>
+      <p><label>Выправка <input type="file" name="workFile" required></label></p>
+      <button type="submit">Загрузить</button>
+    </form>
+    <p id="upload-status" role="status"></p>
+  </main>
+</body>
+
+</html>
+
+
