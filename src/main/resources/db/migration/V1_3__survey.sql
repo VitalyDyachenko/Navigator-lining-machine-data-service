@@ -8,6 +8,9 @@ CREATE TABLE survey
 
     channel_mask INTEGER NOT NULL,
 
+    start_km INTEGER, start_m SMALLINT, start_mm SMALLINT,
+    end_km INTEGER, end_m SMALLINT, end_mm SMALLINT,
+
     machine_params_id BIGINT NOT NULL REFERENCES machine_params (id),
 
         -- =========== Flag
@@ -32,7 +35,6 @@ CREATE TABLE survey
     trip_checked BOOLEAN
     -- ======================
 );
-
 
 CREATE TABLE survey_fragment
 (
@@ -61,7 +63,7 @@ CREATE TABLE survey_post
     work_id BIGINT NOT NULL REFERENCES survey(work_id),
 
     step_index INTEGER NOT NULL,
-    kilometer_number SMALLINT NOT NULL,
+    kilometer_number INTEGER NOT NULL,
     is_passport BOOLEAN NOT NULL
 );
 
@@ -122,10 +124,10 @@ CREATE TABLE survey_speed
     start_step_index INTEGER NOT NULL,
     end_step_index INTEGER NOT NULL,
 
-    start_km SMALLINT NOT NULL,
+    start_km INTEGER NOT NULL,
     start_picket SMALLINT NOT NULL,
 
-    end_km SMALLINT NOT NULL,
+    end_km INTEGER NOT NULL,
     end_picket SMALLINT NOT NULL,
 
     passenger_speed INTEGER NOT NULL,
@@ -235,7 +237,7 @@ CREATE TABLE survey_gabarit
     control_distance_m DOUBLE PRECISION,
     step_index INTEGER,
 
-    kilometer SMALLINT,
+    kilometer INTEGER,
     picket SMALLINT,
     meter REAL,
 
@@ -352,7 +354,7 @@ CREATE TABLE survey_rfid
     tag_identifier BIGINT NOT NULL,
     data_blocks BIGINT[] NOT NULL,
 
-    kilometer SMALLINT NOT NULL,
+    kilometer INTEGER NOT NULL,
     picket SMALLINT NOT NULL,
     marker_type_id SMALLINT REFERENCES marker_type(id),
 
