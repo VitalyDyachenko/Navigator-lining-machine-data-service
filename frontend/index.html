@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Навигатор — загрузка работ</title>
+  <link rel="stylesheet" href="ui/styles.css">
+  <script type="module" src="js/upload.js"></script>
+</head>
+<body>
+  <aside class="sidebar" aria-label="Навигация">
+    <a class="brand" href="#upload" aria-label="Навигатор — загрузка"><img src="ui/logo.svg" alt="" width="143" height="143"></a>
+    <nav>
+      <a class="nav-item active" href="#upload" data-screen="upload" aria-current="page"><img src="ui/upload-icon.svg" alt="" width="30" height="31"><span>Загрузка</span></a>
+      <a class="nav-item" href="#history" data-screen="history"><img src="ui/history-icon.svg" alt="" width="28" height="34"><span>Просмотр</span></a>
+    </nav>
+  </aside>
+  <main>
+    <header class="page-header">
+      <div class="heading"><h1 id="page-title">Загрузка данных с машины</h1><p id="page-description">Выберите папку, нажав на кнопку, либо перетащите папку в окно загрузки.<br>Папка работы обязательно должна содержать 3 файла с расширениями .crm .prm .srv, иначе загрузка не произойдёт.</p></div>
+      <div class="mode-switch" aria-label="Режим работы"><button type="button" disabled title="Аналитика будет доступна позже">Аналитика</button><span aria-current="true">Загрузка</span></div>
+    </header>
+    <section id="upload-screen" aria-label="Загрузка комплекта">
+      <div class="panel-shell">
+        <form id="upload-form" class="drop-zone" data-state="idle" aria-describedby="folder-help upload-limits">
+          <input id="work-folder" class="visually-hidden" type="file" webkitdirectory multiple aria-label="Выбрать папку с файлами работы">
+          <div class="upload-arrow" aria-hidden="true">↑</div>
+          <h2 id="upload-heading" aria-live="polite">Перетащите сюда папку с машины</h2>
+          <p id="upload-description">Не нужно выбирать файлы по отдельности, форма принимает папку</p>
+          <button id="choose-folder" class="primary-button" type="button"><img id="button-background" src="ui/choose-button.svg" alt="" width="209" height="41.2758"><span id="button-label">Выбрать папку</span></button>
+          <p id="folder-help" class="folder-help">Съёмка(.srv) + проект(.prm) + выправка(.crm) = полный пакет работы.<br>Имена этих файлов должны совпадать, так как они соответствуют одной выполненной работе. Различаются только расширения .srv .prm .crm</p>
+          <p id="upload-limits" class="limits">Один комплект за загрузку · до 10 МиБ на файл · до 30 МиБ на комплект. Файлы .pr5 не отправляются.</p>
+          <div id="upload-feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+          <div id="result-actions" class="result-actions" hidden><a class="action-button" href="#history">Перейти к просмотру</a><button class="action-button secondary" type="button" id="choose-another">Загрузить ещё папку</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="history-screen" aria-label="История загрузок" hidden>
+      <div class="panel-shell history-shell"><div class="history-panel">
+        <h2>История загрузок</h2>
+        <div class="table-scroll"><table><colgroup><col class="col-name"><col class="col-date"><col class="col-files"><col></colgroup><thead><tr><th>Работа (имя файлов)</th><th>Дата загрузки</th><th>Загруженные файлы</th><th>Состояние загрузки</th></tr></thead><tbody id="history-body"></tbody></table></div>
+      </div></div>
+      <p id="empty-history" class="empty-history">Пока нет загрузок. <a href="#upload">Выберите папку с первой работой.</a></p>
+      <p class="history-note">История загрузок этого браузера. Общий список работ из базы пока недоступен через API.</p>
+    </section>
+  </main>
+</body>
+</html>

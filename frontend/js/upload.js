@@ -1,23 +1,56 @@
-const form = document.querySelector('#upload-form');
-const status = document.querySelector('#upload-status');
-const controls = [...form.elements];
+// Координация интерфейса, проверки папки и отправки комплекта.
+import { getWorkFiles } from './work-files.js';
+import { uploadWork } from './api.js';
+import { saveAttempt, updateAttempt, getHistory } from './history.js';
+import { view } from '../ui/upload-view.js';
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault(); //отмняем переход на новую страницу при отправке
-  const body = new FormData(form);
-  controls.forEach(control => control.disabled = true);
-  status.textContent = 'Идёт загрузка…';
-
+function renderHistory() {
+  const { rows, persisted } = getHistory();
+  view.showHistory(rows, persisted);
+}
+async function submitFiles(files) {
+  let row;
   try {
-    const response = await fetch('/api/works', { method: 'POST', body });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.message || "Сервер отклонил загрузку.");
-    form.reset();
-    status.textContent = 'Комплект из трёх файлов сохранён.';
+    const entries = getWorkFiles(files);
+    row = { name: entries[0].file.name.slice(0, -4), date: new Date().toISOString(), files: 'Съёмка Проект Выправка', state: 'pending' };
+    saveAttempt(row);
+    renderHistory();
+    view.setState('uploading');
+    const result = await uploadWork(entries);
+    updateAttempt(row, { state: 'ready', id: result.id });
+    view.setState('success', `Комплект сохранён. Номер работы: ${result.id}.`);
   } catch (error) {
-    status.textContent = 'Ошибка загрузки: ' + error.message;
+    if (row) updateAttempt(row, { state: 'error', message: error.message });
+    view.setState('error', error.message);
   } finally {
-    controls.forEach(control => control.disabled = false);
+    renderHistory();
+  }
+}
+view.onFolderChange(() => {
+  if (view.isBusy()) return;
+  const files = view.getFiles();
+  if (files.length) submitFiles(files);
+});
+view.onDrop(async entries => {
+  if (entries.length !== 1 || !entries[0].isDirectory) {
+    view.setState('error', 'Перетащите одну папку с комплектом .srv, .prm и .crm.');
+    return;
+  }
+  view.setState('uploading');
+  try {
+    const reader = entries[0].createReader();
+    const children = [];
+    let batch;
+    do {
+      batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+      children.push(...batch);
+    } while (batch.length);
+    // Не смешиваем комплекты из вложенных папок: нужна одна папка работы.
+    const files = await Promise.all(children.filter(entry => entry.isFile)
+      .map(entry => new Promise((resolve, reject) => entry.file(resolve, reject))));
+    await submitFiles(files);
+  } catch {
+    view.setState('error', 'Не удалось прочитать папку. Попробуйте кнопку «Выбрать папку».');
   }
 });
-
+renderHistory();

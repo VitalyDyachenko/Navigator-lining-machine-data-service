@@ -112,8 +112,9 @@
                 <directory>frontend</directory>
                 <targetPath>static</targetPath>
                 <includes>
-                    <include>upload-local.html</include>
-                    <include>js/upload.js</include>
+                    <include>index.html</include>
+                    <include>js/**</include>
+                    <include>ui/**</include>
                 </includes>
             </resource>
         </resources>
