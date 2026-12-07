@@ -1,5 +1,6 @@
 package ru.ccfit.nsu.navigator.dataservice.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -9,6 +10,7 @@ import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
+import ru.ccfit.nsu.navigator.dataservice.messaging.WorkAnalysisRequestedEvent;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.CorrectionParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.CalculationParser;
@@ -45,17 +47,21 @@ public class WorkFilesService {
     private final SurveyPersistenceService surveyPersistenceService;
     private final CalculationPersistenceService calculationPersistenceService;
     private final CorrectionPersistenceService correctionPersistenceService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public WorkFilesService(
             WorkFilesRepository filesRepository,
             SurveyPersistenceService surveyPersistenceService,
             CalculationPersistenceService calculationPersistenceService,
-            CorrectionPersistenceService correctionPersistenceService
+            CorrectionPersistenceService correctionPersistenceService,
+            ApplicationEventPublisher eventPublisher
+
     ) {
         this.filesRepository = filesRepository;
         this.surveyPersistenceService = surveyPersistenceService;
         this.calculationPersistenceService = calculationPersistenceService;
         this.correctionPersistenceService = correctionPersistenceService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -105,6 +111,8 @@ public class WorkFilesService {
         );
 
         filesRepository.save(files);
+        eventPublisher.publishEvent(new WorkAnalysisRequestedEvent(workId));
+
         return workId;
     }
 

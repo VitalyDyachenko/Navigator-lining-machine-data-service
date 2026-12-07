@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
@@ -13,6 +14,7 @@ import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.CrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.PrmParsingException;
+import ru.ccfit.nsu.navigator.dataservice.messaging.WorkAnalysisRequestedEvent;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCalculation;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
@@ -46,6 +48,8 @@ class WorkFilesServiceTest {
 	private CalculationPersistenceService calculationPersistenceService;
 	@Mock
 	private CorrectionPersistenceService correctionPersistenceService;
+	@Mock
+	private ApplicationEventPublisher eventPublisher;
 
 	private WorkFilesService service;
 
@@ -55,7 +59,8 @@ class WorkFilesServiceTest {
 				filesRepository,
 				surveyPersistenceService,
 				calculationPersistenceService,
-				correctionPersistenceService
+				correctionPersistenceService,
+				eventPublisher
 		);
 	}
 
@@ -77,6 +82,8 @@ class WorkFilesServiceTest {
 		ArgumentCaptor<WorkFiles> filesCaptor = ArgumentCaptor.forClass(WorkFiles.class);
 		verify(filesRepository).save(filesCaptor.capture());
 		assertEquals("work2", filesCaptor.getValue().getFilename());
+
+		verify(eventPublisher).publishEvent(new WorkAnalysisRequestedEvent(77L));
 	}
 
 	@Test
@@ -92,7 +99,8 @@ class WorkFilesServiceTest {
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
-				filesRepository
+				filesRepository,
+				eventPublisher
 		);
 	}
 
@@ -108,7 +116,11 @@ class WorkFilesServiceTest {
 				.save(eq(88L), any(SrvSurvey.class), any(PrmCalculation.class));
 
 		assertThrows(PrmParsingException.class, () -> service.saveFiles(srvFile, prmFile, crmFile));
-		verifyNoInteractions(correctionPersistenceService, filesRepository);
+		verifyNoInteractions(
+				correctionPersistenceService,
+				filesRepository,
+				eventPublisher
+		);
 	}
 
 	@Test
@@ -125,6 +137,8 @@ class WorkFilesServiceTest {
 		ArgumentCaptor<WorkFiles> filesCaptor = ArgumentCaptor.forClass(WorkFiles.class);
 		verify(filesRepository).save(filesCaptor.capture());
 		assertEquals("work2", filesCaptor.getValue().getFilename());
+
+		verify(eventPublisher).publishEvent(new WorkAnalysisRequestedEvent(99L));
 	}
 
 	@Test
@@ -138,7 +152,8 @@ class WorkFilesServiceTest {
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
-				filesRepository
+				filesRepository,
+				eventPublisher
 		);
 	}
 
@@ -153,7 +168,8 @@ class WorkFilesServiceTest {
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
-				filesRepository
+				filesRepository,
+				eventPublisher
 		);
 	}
 
@@ -170,7 +186,8 @@ class WorkFilesServiceTest {
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
-				filesRepository
+				filesRepository,
+				eventPublisher
 		);
 	}
 
@@ -185,7 +202,8 @@ class WorkFilesServiceTest {
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
-				filesRepository
+				filesRepository,
+				eventPublisher
 		);
 	}
 
