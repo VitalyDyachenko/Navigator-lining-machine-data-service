@@ -10,8 +10,33 @@ CREATE TABLE work
     adm_code SMALLINT,
 
     step_size_mm INTEGER NOT NULL,
-    step_count BIGINT NOT NULL
+    step_count BIGINT NOT NULL,
+
+    upload_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- В какой момент работа была загружена в бд
+
+    status VARCHAR(16) NOT NULL DEFAULT 'analyzing',
+    mark NUMERIC(4, 2),
+    description TEXT,
+
+    CONSTRAINT chk_work_status
+        CHECK (status IN ('analyzing', 'done', 'error')),
+
+    CONSTRAINT chk_work_mark_range
+        CHECK (mark IS NULL OR (mark >= 0.00 AND mark <= 10.00)),
+
+    CONSTRAINT chk_work_mark_by_status
+        CHECK (
+            (status = 'done' AND mark IS NOT NULL)
+                OR (status <> 'done' AND mark IS NULL)
+            ),
+
+    CONSTRAINT chk_work_description_by_status
+        CHECK (
+            (status = 'error' AND description IS NOT NULL)
+                OR (status <> 'error' AND description IS NULL)
+            )
 );
+
 
 CREATE TABLE work_files
 (

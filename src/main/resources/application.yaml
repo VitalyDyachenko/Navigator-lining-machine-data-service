@@ -11,6 +11,8 @@ spring:
   application:
     name: navigator
 
+  jpa.properties.hibernate.jdbc.time_zone: UTC
+
   datasource:
     url: jdbc:postgresql://localhost:5432/navigator
     username: ${DB_USERNAME:navigator}
