@@ -20,6 +20,7 @@
     <modules>
         <module>common</module>
         <module>data-service</module>
+        <module>analyst-service</module>
     </modules>
 
     <properties>

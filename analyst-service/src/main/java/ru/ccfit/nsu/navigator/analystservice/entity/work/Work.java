@@ -1,0 +1,101 @@
+package ru.ccfit.nsu.navigator.analystservice.entity.work;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+
+// Сущность работы для обновления статуса и результата анализа
+@Entity
+@Table(name = "work")
+public class Work {
+
+	private static final BigDecimal MAX_MARK = new BigDecimal("10.00");
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
+
+	@Column(name = "upload_time", nullable = false)
+	private Instant uploadTime;
+
+	@Column(name = "status", nullable = false, length = 16)
+	private WorkStatus status;
+
+	@Column(name = "mark", precision = 4, scale = 2)
+	private BigDecimal mark;
+
+	@Column(name = "description", columnDefinition = "text")
+	private String description;
+
+	protected Work() {
+	}
+
+	// Создание объекта работы в состоянии анализа
+	public static Work createPending() {
+		Work work = new Work();
+		work.status = WorkStatus.ANALYZING;
+		work.uploadTime = Instant.now();
+		return work;
+	}
+
+	// Проверка нахождения работы в ожидании результата анализа
+	public boolean isPendingAnalysis() {
+		return status == WorkStatus.ANALYZING;
+	}
+
+	// Перевод работы в завершённое состояние с фиксацией оценки
+	public void completeAnalysis(BigDecimal mark) {
+		if (!isPendingAnalysis()) {
+			throw new IllegalStateException("Work must be in analyzing status to complete");
+		}
+		if (mark == null) {
+			throw new IllegalArgumentException("Mark must not be null when status is done");
+		}
+		if (mark.compareTo(BigDecimal.ZERO) < 0 || mark.compareTo(MAX_MARK) > 0) {
+			throw new IllegalArgumentException("Mark must be between 0.00 and 10.00");
+		}
+		this.status = WorkStatus.DONE;
+		this.mark = mark.setScale(2, RoundingMode.HALF_UP);
+		this.description = null;
+	}
+
+	// Перевод работы в ошибочное состояние с описанием причины
+	public void failAnalysis(String description) {
+		if (!isPendingAnalysis()) {
+			throw new IllegalStateException("Work must be in analyzing status to fail");
+		}
+		if (description == null || description.isBlank()) {
+			throw new IllegalArgumentException("Description must not be blank when status is error");
+		}
+		this.status = WorkStatus.ERROR;
+		this.mark = null;
+		this.description = description;
+	}
+
+	public Long getId() {
+		return id;
+	}
+
+	public Instant getUploadTime() {
+		return uploadTime;
+	}
+
+	public WorkStatus getStatus() {
+		return status;
+	}
+
+	public BigDecimal getMark() {
+		return mark;
+	}
+
+	public String getDescription() {
+		return description;
+	}
+}
