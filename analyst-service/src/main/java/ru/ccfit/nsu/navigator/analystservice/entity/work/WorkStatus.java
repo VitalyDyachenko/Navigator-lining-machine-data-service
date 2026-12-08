@@ -1,6 +1,6 @@
 package ru.ccfit.nsu.navigator.analystservice.entity.work;
 
-// Статус обработки работы в таблице work
+// Статус обработки работы в таблице works
 public enum WorkStatus {
 	ANALYZING("analyzing"),
 	DONE("done"),

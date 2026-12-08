@@ -1,7 +1,7 @@
 -- calculation.sql
 CREATE TABLE calculation
 (
-    work_id BIGINT PRIMARY KEY REFERENCES work (id),
+    work_id BIGINT PRIMARY KEY REFERENCES works (id),
 
     version SMALLINT NOT NULL,
     calculation_time TIMESTAMP,
@@ -180,14 +180,14 @@ CREATE TABLE calculation_otvod
 
 CREATE TABLE calculation_cdt_point
 (
-id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
-work_id BIGINT NOT NULL REFERENCES calculation (work_id),
+    work_id BIGINT NOT NULL REFERENCES calculation (work_id),
 
-step_index INTEGER NOT NULL,
-is_project_axis BOOLEAN NOT NULL, -- false - измеренная ось Track_SRV, true - проектная ось Track_PRJ
+    step_index INTEGER NOT NULL,
+    is_project_axis BOOLEAN NOT NULL, -- false - измеренная ось Track_SRV, true - проектная ось Track_PRJ
 
-x DOUBLE PRECISION NOT NULL,
-y DOUBLE PRECISION NOT NULL,
-h DOUBLE PRECISION NOT NULL
+    x DOUBLE PRECISION NOT NULL,
+    y DOUBLE PRECISION NOT NULL,
+    h DOUBLE PRECISION NOT NULL
 );

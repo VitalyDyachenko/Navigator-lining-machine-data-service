@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "work")
+@Table(name = "works")
 public class Work {
 
     private static final BigDecimal MAX_MARK = new BigDecimal("10.00");
@@ -53,8 +53,8 @@ public class Work {
     @Column(name = "mark", precision = 4, scale = 2)
     private BigDecimal mark;
 
-    @Column(name = "description", columnDefinition = "text")
-    private String description;
+    @Column(name = "status_description", columnDefinition = "text")
+    private String statusDescription;
 
     protected Work() {
     }
@@ -105,17 +105,17 @@ public class Work {
         }
         this.status = WorkStatus.DONE;
         this.mark = mark.setScale(2, RoundingMode.HALF_UP);
-        this.description = null;
+        this.statusDescription = null;
     }
 
     // Перевод работы в ошибочное состояние с описанием причины
-    public void failAnalysis(String description) {
-        if (description == null || description.isBlank()) {
-            throw new IllegalArgumentException("Description must not be blank when status is error");
+    public void failAnalysis(String statusDescription) {
+        if (statusDescription == null || statusDescription.isBlank()) {
+            throw new IllegalArgumentException("Status description must not be blank when status is error");
         }
         this.status = WorkStatus.ERROR;
         this.mark = null;
-        this.description = description;
+        this.statusDescription = statusDescription;
     }
 
     public Long getId() {
@@ -130,8 +130,8 @@ public class Work {
         return mark;
     }
 
-    public String getDescription() {
-        return description;
+    public String getStatusDescription() {
+        return statusDescription;
     }
 
     public Instant getUploadTime() {

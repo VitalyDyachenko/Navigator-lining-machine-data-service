@@ -1,7 +1,7 @@
 -- correction.sql
 CREATE TABLE correction
 (
-    work_id BIGINT PRIMARY KEY REFERENCES work (id),
+    work_id BIGINT PRIMARY KEY REFERENCES works (id),
 
     version SMALLINT NOT NULL,
     correction_time TIMESTAMP,

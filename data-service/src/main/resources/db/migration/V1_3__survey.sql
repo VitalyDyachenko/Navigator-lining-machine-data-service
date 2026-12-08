@@ -1,7 +1,7 @@
 -- survay.sql
 CREATE TABLE survey
 (
-    work_id BIGINT PRIMARY KEY REFERENCES work (id),
+    work_id BIGINT PRIMARY KEY REFERENCES works (id),
 
     version SMALLINT NOT NULL,
     survey_time TIMESTAMP,
@@ -13,7 +13,7 @@ CREATE TABLE survey
 
     machine_params_id BIGINT NOT NULL REFERENCES machine_params (id),
 
-        -- =========== Flag
+    -- =========== Flag
     against_picketage  BOOLEAN,
     moving_backward    BOOLEAN,
     left_press         BOOLEAN,
@@ -376,4 +376,3 @@ CREATE TABLE survey_rfid
                 AND point_count BETWEEN 0 AND 2047
             )
 );
-

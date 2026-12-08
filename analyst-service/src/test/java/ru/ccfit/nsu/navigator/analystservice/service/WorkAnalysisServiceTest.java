@@ -45,7 +45,7 @@ class WorkAnalysisServiceTest {
 
 		assertEquals(WorkStatus.DONE, work.getStatus());
 		assertEquals(new BigDecimal("8.50"), work.getMark());
-		assertNull(work.getDescription());
+		assertNull(work.getStatusDescription());
 		verify(workRepository).save(work);
 	}
 
@@ -59,7 +59,7 @@ class WorkAnalysisServiceTest {
 
 		assertEquals(WorkStatus.ERROR, work.getStatus());
 		assertNull(work.getMark());
-		assertEquals("Invalid survey track geometry", work.getDescription());
+		assertEquals("Invalid survey track geometry", work.getStatusDescription());
 		verify(workRepository).save(work);
 	}
 
