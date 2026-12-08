@@ -1,0 +1,84 @@
+package ru.ccfit.nsu.navigator.dataservice.controller;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkEvaluationResponse;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
+import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
+import ru.ccfit.nsu.navigator.dataservice.service.AnalysisResultsService;
+
+import java.math.BigDecimal;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(AnalysisResultsController.class)
+@Import(TraceIdFilter.class)
+class AnalysisResultsControllerTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@MockitoBean
+	private AnalysisResultsService service;
+
+	// Проверка ответа со статусом DONE и исключением null-поля status_description
+	@Test
+	void getWorkEvaluation_whenDone_shouldReturnStatusAndMarkWithoutNulls() throws Exception {
+		when(service.getWorkEvaluation(1L)).thenReturn(
+				new WorkEvaluationResponse(WorkStatus.DONE, null, new BigDecimal("8.50"))
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 1L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("DONE"))
+				.andExpect(jsonPath("$.mark").value(8.50))
+				.andExpect(jsonPath("$.status_description").doesNotExist());
+	}
+
+	// Проверка ответа со статусом ERROR и полем status_description в snake_case
+	@Test
+	void getWorkEvaluation_whenError_shouldReturnStatusAndDescriptionWithoutNulls() throws Exception {
+		when(service.getWorkEvaluation(2L)).thenReturn(
+				new WorkEvaluationResponse(WorkStatus.ERROR, "Invalid survey track geometry", null)
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 2L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ERROR"))
+				.andExpect(jsonPath("$.status_description").value("Invalid survey track geometry"))
+				.andExpect(jsonPath("$.mark").doesNotExist());
+	}
+
+	// Проверка ответа со статусом ANALYZING без mark и status_description
+	@Test
+	void getWorkEvaluation_whenAnalyzing_shouldReturnOnlyStatus() throws Exception {
+		when(service.getWorkEvaluation(3L)).thenReturn(
+				new WorkEvaluationResponse(WorkStatus.ANALYZING, null, null)
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 3L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ANALYZING"))
+				.andExpect(jsonPath("$.status_description").doesNotExist())
+				.andExpect(jsonPath("$.mark").doesNotExist());
+	}
+
+	// Проверка возврата ошибки 404 при отсутствии работы
+	@Test
+	void getWorkEvaluation_whenNotFound_shouldReturn404() throws Exception {
+		when(service.getWorkEvaluation(999L)).thenThrow(new WorkNotFoundException(999L));
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 999L))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"));
+	}
+}
