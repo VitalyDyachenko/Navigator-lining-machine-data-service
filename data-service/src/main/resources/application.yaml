@@ -51,3 +51,8 @@ management:
     web:
       exposure:
         include: health,info
+
+navigator:
+  rabbitmq:
+    work-analyze-ttl-ms: 30000
+    dlq-db-retry-delay-ms: 10000

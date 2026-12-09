@@ -137,4 +137,8 @@ public class Work {
     public Instant getUploadTime() {
         return uploadTime;
     }
+
+    public boolean isPendingAnalysis() {
+        return status == WorkStatus.ANALYZING;
+    }
 }
