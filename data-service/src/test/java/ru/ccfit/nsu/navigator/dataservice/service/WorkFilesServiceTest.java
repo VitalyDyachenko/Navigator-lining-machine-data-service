@@ -273,8 +273,8 @@ class WorkFilesServiceTest {
 		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
 		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
 
-		when(transactionExecutor.execute(any())).thenThrow(ServiceUnavailableException.database());
-		when(transactionExecutor.executeReadOnly(any())).thenThrow(ServiceUnavailableException.database());
+		doThrow(ServiceUnavailableException.database()).when(transactionExecutor).execute(any());
+		doThrow(ServiceUnavailableException.database()).when(transactionExecutor).executeReadOnly(any());
 
 		assertThrows(ServiceUnavailableException.class, () -> service.saveFiles(srvFile, prmFile, crmFile));
 		assertThrows(ServiceUnavailableException.class, () -> service.getWorkFilesInfo(10L));

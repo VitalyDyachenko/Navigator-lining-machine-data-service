@@ -18,6 +18,7 @@ import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 import ru.ccfit.nsu.navigator.dataservice.service.DatabaseTransactionExecutor;
 
+import static org.mockito.Mockito.doThrow;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -108,7 +109,7 @@ class WorkAnalysisDlqListenerTest {
 	// Проверка возврата сообщения в DLQ при временной недоступности БД
 	@Test
 	void handleDeadLetter_whenDatabaseUnavailable_shouldNackWithRequeue() throws Exception {
-		when(transactionExecutor.execute(any())).thenThrow(ServiceUnavailableException.database());
+		doThrow(ServiceUnavailableException.database()).when(transactionExecutor).execute(any());
 		Message amqpMessage = messageWithXDeath("expired");
 
 		listener.handleDeadLetter(new WorkAnalysisMessage(42L, "trace-123"), amqpMessage, channel, 10L);
@@ -120,7 +121,7 @@ class WorkAnalysisDlqListenerTest {
 	// Проверка отклонения сообщения без возврата в очередь при невосстановимой ошибке
 	@Test
 	void handleDeadLetter_whenUnexpectedRuntimeException_shouldNackWithoutRequeue() throws Exception {
-		when(transactionExecutor.execute(any())).thenThrow(new IllegalStateException("Unexpected bug"));
+		doThrow(new IllegalStateException("Unexpected bug")).when(transactionExecutor).execute(any());
 		Message amqpMessage = messageWithXDeath("rejected");
 
 		listener.handleDeadLetter(new WorkAnalysisMessage(42L, "trace-123"), amqpMessage, channel, 11L);

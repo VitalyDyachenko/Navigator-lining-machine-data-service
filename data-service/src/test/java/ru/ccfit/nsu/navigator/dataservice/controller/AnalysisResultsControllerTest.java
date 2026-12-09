@@ -2,8 +2,10 @@ package ru.ccfit.nsu.navigator.dataservice.controller;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.restdocs.test.autoconfigure.AutoConfigureRestDocs;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
@@ -16,11 +18,20 @@ import ru.ccfit.nsu.navigator.dataservice.service.AnalysisResultsService;
 import java.math.BigDecimal;
 
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
+import static org.springframework.restdocs.operation.preprocess.Preprocessors.preprocessResponse;
+import static org.springframework.restdocs.operation.preprocess.Preprocessors.prettyPrint;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.responseFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static ru.ccfit.nsu.navigator.dataservice.controller.EndpointDocumentation.endpoint;
 
 @WebMvcTest(AnalysisResultsController.class)
+@AutoConfigureRestDocs
 @Import(TraceIdFilter.class)
 class AnalysisResultsControllerTest {
 
@@ -30,7 +41,7 @@ class AnalysisResultsControllerTest {
 	@MockitoBean
 	private AnalysisResultsService service;
 
-	// Проверка ответа со статусом DONE и исключением null-поля status_description
+	// Проверка ответа со статусом DONE, исключением null-полей и генерация сниппета REST Docs
 	@Test
 	void getWorkEvaluation_whenDone_shouldReturnStatusAndMarkWithoutNulls() throws Exception {
 		when(service.getWorkEvaluation(1L)).thenReturn(
@@ -41,21 +52,26 @@ class AnalysisResultsControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("DONE"))
 				.andExpect(jsonPath("$.mark").value(8.50))
-				.andExpect(jsonPath("$.status_description").doesNotExist());
-	}
-
-	// Проверка ответа со статусом ERROR и полем status_description в snake_case
-	@Test
-	void getWorkEvaluation_whenError_shouldReturnStatusAndDescriptionWithoutNulls() throws Exception {
-		when(service.getWorkEvaluation(2L)).thenReturn(
-				new WorkEvaluationResponse(WorkStatus.ERROR, "Invalid survey track geometry", null)
-		);
-
-		mockMvc.perform(get("/api/works/{id}/evaluation", 2L))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("ERROR"))
-				.andExpect(jsonPath("$.status_description").value("Invalid survey track geometry"))
-				.andExpect(jsonPath("$.mark").doesNotExist());
+				.andExpect(jsonPath("$.status_description").doesNotExist())
+				.andDo(document("analysis-results/get-evaluation",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						pathParameters(
+								parameterWithName("id").description("Уникальный ID работы")
+						),
+						responseFields(
+								fieldWithPath("status")
+										.description("Статус анализа работы (`ANALYZING`, `DONE` или `ERROR`)"),
+								fieldWithPath("status_description")
+										.type(JsonFieldType.STRING)
+										.optional()
+										.description("Описание причины ошибки (передаётся только при `status = ERROR`)"),
+								fieldWithPath("mark")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Итоговая оценка работы от 0.00 до 10.00 (передаётся только при `status = DONE`)")
+						)
+				));
 	}
 
 	// Проверка ответа со статусом ANALYZING без mark и status_description
@@ -72,6 +88,20 @@ class AnalysisResultsControllerTest {
 				.andExpect(jsonPath("$.mark").doesNotExist());
 	}
 
+	// Проверка ответа со статусом ERROR и полем status_description в snake_case
+	@Test
+	void getWorkEvaluation_whenError_shouldReturnStatusAndDescriptionWithoutNulls() throws Exception {
+		when(service.getWorkEvaluation(2L)).thenReturn(
+				new WorkEvaluationResponse(WorkStatus.ERROR, "Invalid survey track geometry", null)
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 2L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ERROR"))
+				.andExpect(jsonPath("$.status_description").value("Invalid survey track geometry"))
+				.andExpect(jsonPath("$.mark").doesNotExist());
+	}
+
 	// Проверка возврата ошибки 404 при отсутствии работы
 	@Test
 	void getWorkEvaluation_whenNotFound_shouldReturn404() throws Exception {
@@ -80,7 +110,10 @@ class AnalysisResultsControllerTest {
 		mockMvc.perform(get("/api/works/{id}/evaluation", 999L))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.status").value(404))
-				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"));
+				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"))
+				.andDo(document("analysis-results/get-evaluation-not-found",
+						preprocessResponse(prettyPrint())
+				));
 	}
 
 	// Проверка возврата ошибки 503 при недоступности базы данных
@@ -92,6 +125,9 @@ class AnalysisResultsControllerTest {
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
-				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"));
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"))
+				.andDo(document("analysis-results/get-evaluation-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
 	}
 }

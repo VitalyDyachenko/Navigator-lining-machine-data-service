@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static org.mockito.Mockito.doThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,8 +66,7 @@ class AnalysisResultsServiceTest {
 	// Проверка проброса ServiceUnavailableException при недоступности БД
 	@Test
 	void getWorkEvaluation_shouldPropagateServiceUnavailableWhenDatabaseDown() {
-		when(transactionExecutor.executeReadOnly(any()))
-				.thenThrow(ServiceUnavailableException.database());
+		doThrow(ServiceUnavailableException.database()).when(transactionExecutor).executeReadOnly(any());
 
 		assertThrows(ServiceUnavailableException.class, () -> service.getWorkEvaluation(1L));
 	}

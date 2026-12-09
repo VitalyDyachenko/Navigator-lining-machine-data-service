@@ -69,6 +69,9 @@ include::templates/error.adoc[]
 :err-title: Ошибка парсинга
 :err-id: work-files/upload-parser-error
 include::templates/error.adoc[]
+:err-title: Внешний сервис недоступен (PostgreSQL или RabbitMQ)
+:err-id: work-files/upload-service-unavailable
+include::templates/error.adoc[]
 
 
 :op-title: Получить информацию о файлах работы
@@ -77,6 +80,9 @@ include::templates/endpoint.adoc[]
 ==== Ошибки
 :err-title: Файлы работы не найдены
 :err-id: work-files/get-info-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/get-info-service-unavailable
 include::templates/error.adoc[]
 
 :op-title: Скачать 1 файл работы
@@ -89,6 +95,9 @@ include::templates/error.adoc[]
 :err-title: Работа не найдена
 :err-id: work-files/download-file-not-found
 include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/download-file-service-unavailable
+include::templates/error.adoc[]
 
 :op-title: Скачать все файлы работы (ZIP)
 :op-id: work-files/download-archive
@@ -96,4 +105,21 @@ include::templates/endpoint.adoc[]
 ==== Ошибки
 :err-title: Работа не найдена
 :err-id: work-files/download-archive-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/download-archive-service-unavailable
+include::templates/error.adoc[]
+
+== Результаты анализа работ
+
+:op-title: Получить оценку работы
+:op-id: analysis-results/get-evaluation
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: Работа не найдена
+:err-id: analysis-results/get-evaluation-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: analysis-results/get-evaluation-service-unavailable
 include::templates/error.adoc[]
