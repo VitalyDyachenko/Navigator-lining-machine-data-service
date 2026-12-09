@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.Machine;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface MachineRepository extends JpaRepository<Machine, Long> {
@@ -30,4 +31,13 @@ public interface MachineRepository extends JpaRepository<Machine, Long> {
             @Param("typeId") Short typeId,
             @Param("singleCableCorrection") boolean singleCableCorrection
     );
+
+    // Выборка отсортированного списка уникальных названий машин
+    @Query("""
+            SELECT DISTINCT m.name
+            FROM Machine m
+            WHERE m.name IS NOT NULL AND m.name <> ''
+            ORDER BY m.name
+            """)
+    List<String> findDistinctNames();
 }

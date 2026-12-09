@@ -123,3 +123,40 @@ include::templates/error.adoc[]
 :err-title: База данных недоступна
 :err-id: analysis-results/get-evaluation-service-unavailable
 include::templates/error.adoc[]
+
+== Данные работ
+
+:op-title: Получить таблицу работ со статусом DONE
+:op-id: data/get-works
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: data/get-works-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: data/get-works-invalid-date
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: data/get-works-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить список названий машин
+:op-id: data/get-machines
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: База данных недоступна
+:err-id: data/get-machines-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить список названий участков
+:op-id: data/get-directions
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: База данных недоступна
+:err-id: data/get-directions-service-unavailable
+include::templates/error.adoc[]

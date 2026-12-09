@@ -60,7 +60,7 @@ class WorkControllerTest {
 		);
 		when(service.getWorkFilesInfo(eq(1L))).thenReturn(response);
 
-		mockMvc.perform(get("/api/works/{id}", 1L))
+		mockMvc.perform(get("/api/works/{id}/files/info", 1L))
 				.andExpect(status().isOk())
 				.andDo(document("work-files/get-info",
 						preprocessResponse(prettyPrint()),
@@ -80,7 +80,7 @@ class WorkControllerTest {
 		when(service.getWorkFilesInfo(eq(999L)))
 				.thenThrow(new WorkNotFoundException(999L));
 
-		mockMvc.perform(get("/api/works/{id}", 999L))
+		mockMvc.perform(get("/api/works/{id}/files/info", 999L))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"))
@@ -443,7 +443,7 @@ class WorkControllerTest {
 	void getWorkFilesInfo_whenDatabaseUnavailable_shouldReturn503() throws Exception {
 		when(service.getWorkFilesInfo(1L)).thenThrow(ServiceUnavailableException.database());
 
-		mockMvc.perform(get("/api/works/{id}", 1L))
+		mockMvc.perform(get("/api/works/{id}/files/info", 1L))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))

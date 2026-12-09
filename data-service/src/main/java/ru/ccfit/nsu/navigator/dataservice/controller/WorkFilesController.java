@@ -45,7 +45,7 @@ public class WorkFilesController {
     }
 
     @Operation(summary = "Получить информацию о файлах работы")
-    @GetMapping("/{id}")
+    @GetMapping("/{id}/files/info")
     public ResponseEntity<WorkFilesResponse> getWorkFilesInfo(@PathVariable Long id){
         WorkFilesResponse response = service.getWorkFilesInfo(id);
         return ResponseEntity.ok(response);

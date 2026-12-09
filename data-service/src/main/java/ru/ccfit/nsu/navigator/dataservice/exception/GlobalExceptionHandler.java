@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -13,28 +14,22 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import ru.ccfit.nsu.navigator.dataservice.dto.ErrorResponse;
-import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
-/**
- * Единая точка обработки ошибок внутри DispatcherServlet.
- * Гарантирует, что любая ошибка возвращается в формате {@link ErrorResponse}.
- *
- * Ошибки, которые возникают вне DispatcherServlet (в фильтрах, на уровне Tomcat),
- * перехватываются CustomErrorController (эндпоинт /error).
- */
+// Единая точка обработки ошибок внутри DispatcherServlet с приведением ответа к формату ErrorResponse
+// Ошибки вне DispatcherServlet (в фильтрах и на уровне Tomcat) перехватываются CustomErrorController (/error)
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 	private static final String TRACE_ID = "traceId";
 
-	/**
-	 * Бизнес-ошибки приложения.
-	 */
+	// Обработка бизнес-ошибок приложения
 	@ExceptionHandler(AppException.class)
 	public ResponseEntity<ErrorResponse> handleAppException(
 			AppException ex,
@@ -52,9 +47,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(ex.getStatus()).body(error);
 	}
 
-	/**
-	 * Ошибки валидации @Valid на @RequestBody.
-	 */
+	// Обработка ошибок валидации @Valid на @RequestBody
 	@Override
 	protected ResponseEntity<Object> handleMethodArgumentNotValid(
 			MethodArgumentNotValidException ex,
@@ -78,11 +71,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return new ResponseEntity<>(error, headers, HttpStatus.BAD_REQUEST);
 	}
 
-	/**
-	 * Все стандартные Spring MVC исключения
-	 * Родительский класс вызывает этот метод из своих @ExceptionHandler'ов.
-	 * Мы сохраняем корректный HTTP-код, но приводим формат к нашему.
-	 */
+	// Обработка ошибок преобразования типов параметров запроса (@RequestParam, @PathVariable)
+	@Override
+	protected ResponseEntity<Object> handleTypeMismatch(
+			TypeMismatchException ex,
+			HttpHeaders headers,
+			HttpStatusCode status,
+			WebRequest request
+	) {
+		String message = buildTypeMismatchMessage(ex);
+		String path = extractPath(request);
+
+		log.warn("Type mismatch on {}: {} — {}", path, HttpStatus.BAD_REQUEST.value(), ex.getMessage());
+
+		ErrorResponse error = buildError(
+				HttpStatus.BAD_REQUEST,
+				HttpStatus.BAD_REQUEST.name(),
+				message,
+				path
+		);
+		return new ResponseEntity<>(error, headers, HttpStatus.BAD_REQUEST);
+	}
+
+	// Обработка стандартных исключений Spring MVC с сохранением HTTP-статуса и единого формата ответа
 	@Override
 	protected ResponseEntity<Object> handleExceptionInternal(
 			Exception ex,
@@ -109,9 +120,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return new ResponseEntity<>(error, headers, status);
 	}
 
-	/**
-	 * Всё, что не попало выше (любые RuntimeException).
-	 */
+	// Обработка непредвиденных исключений
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ErrorResponse> handleAnyException(
 			Exception ex,
@@ -128,7 +137,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
 	}
 
+	// Формирование читаемого сообщения при ошибке преобразования типа параметра запроса
+	private String buildTypeMismatchMessage(TypeMismatchException ex) {
+		if (!(ex instanceof MethodArgumentTypeMismatchException mismatch)) {
+			return "Invalid parameter value";
+		}
 
+		String paramName = mismatch.getName();
+		String value = String.valueOf(mismatch.getValue());
+		Class<?> requiredType = mismatch.getRequiredType();
+
+		if (LocalDate.class.equals(requiredType)) {
+			return "Invalid value '" + value + "' for parameter '" + paramName + "': expected date in format YYYY-MM-DD";
+		}
+		if (int.class.equals(requiredType)
+				|| Integer.class.equals(requiredType)
+				|| long.class.equals(requiredType)
+				|| Long.class.equals(requiredType)) {
+			return "Invalid value '" + value + "' for parameter '" + paramName + "': expected an integer";
+		}
+		return "Invalid value '" + value + "' for parameter '" + paramName + "'";
+	}
+
+	// Сборка DTO ответа с ошибкой
 	private ErrorResponse buildError(HttpStatus status, String code, String message, String path) {
 		return new ErrorResponse(
 				OffsetDateTime.now().toString(),
@@ -140,6 +171,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		);
 	}
 
+	// Извлечение URI запроса из WebRequest
 	private String extractPath(WebRequest request) {
 		if (request instanceof ServletWebRequest servletRequest) {
 			return servletRequest.getRequest().getRequestURI();
