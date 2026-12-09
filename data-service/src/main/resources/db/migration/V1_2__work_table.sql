@@ -36,7 +36,7 @@ CREATE TABLE works
                 OR (status <> 'error' AND status_description IS NULL)
             )
 );
-
+CREATE INDEX idx_works_status ON works (status);
 
 CREATE TABLE work_files
 (

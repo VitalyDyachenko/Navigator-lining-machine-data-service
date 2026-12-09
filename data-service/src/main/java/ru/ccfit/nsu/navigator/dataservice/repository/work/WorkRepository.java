@@ -8,8 +8,7 @@ import ru.ccfit.nsu.navigator.dataservice.entity.work.Work;
 
 import java.util.Optional;
 
-public interface WorkRepository extends JpaRepository<Work, Long> {
-
+public interface WorkRepository extends JpaRepository<Work, Long>, WorkRepositoryCustom {
 	// Выборка статуса, описания и оценки работы без загрузки связанных сущностей
 	@Query("""
 			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkEvaluationResponse(

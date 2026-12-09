@@ -110,6 +110,20 @@ include::templates/error.adoc[]
 :err-id: work-files/download-archive-service-unavailable
 include::templates/error.adoc[]
 
+:op-title: Получить таблицу статусов файлов работ
+:op-id: work-files/get-status
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: work-files/get-status-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: work-files/get-status-invalid-param
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/get-status-service-unavailable
+include::templates/error.adoc[]
+
 == Результаты анализа работ
 
 :op-title: Получить оценку работы
@@ -122,4 +136,41 @@ include::templates/endpoint.adoc[]
 include::templates/error.adoc[]
 :err-title: База данных недоступна
 :err-id: analysis-results/get-evaluation-service-unavailable
+include::templates/error.adoc[]
+
+== Данные работ
+
+:op-title: Получить таблицу работ со статусом DONE
+:op-id: data/get-works
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: data/get-works-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: data/get-works-invalid-date
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: data/get-works-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить список названий машин
+:op-id: data/get-machines
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: База данных недоступна
+:err-id: data/get-machines-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить список названий участков
+:op-id: data/get-directions
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: База данных недоступна
+:err-id: data/get-directions-service-unavailable
 include::templates/error.adoc[]

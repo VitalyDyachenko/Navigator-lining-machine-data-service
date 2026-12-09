@@ -52,7 +52,7 @@ class AnalysisResultsControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("DONE"))
 				.andExpect(jsonPath("$.mark").value(8.50))
-				.andExpect(jsonPath("$.status_description").doesNotExist())
+				.andExpect(jsonPath("$.statusDescription").doesNotExist())
 				.andDo(document("analysis-results/get-evaluation",
 						preprocessResponse(prettyPrint()),
 						endpoint(),
@@ -62,7 +62,7 @@ class AnalysisResultsControllerTest {
 						responseFields(
 								fieldWithPath("status")
 										.description("Статус анализа работы (`ANALYZING`, `DONE` или `ERROR`)"),
-								fieldWithPath("status_description")
+								fieldWithPath("statusDescription")
 										.type(JsonFieldType.STRING)
 										.optional()
 										.description("Описание причины ошибки (передаётся только при `status = ERROR`)"),
@@ -74,7 +74,7 @@ class AnalysisResultsControllerTest {
 				));
 	}
 
-	// Проверка ответа со статусом ANALYZING без mark и status_description
+	// Проверка ответа со статусом ANALYZING без mark и statusDescription
 	@Test
 	void getWorkEvaluation_whenAnalyzing_shouldReturnOnlyStatus() throws Exception {
 		when(service.getWorkEvaluation(3L)).thenReturn(
@@ -84,21 +84,21 @@ class AnalysisResultsControllerTest {
 		mockMvc.perform(get("/api/works/{id}/evaluation", 3L))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("ANALYZING"))
-				.andExpect(jsonPath("$.status_description").doesNotExist())
+				.andExpect(jsonPath("$.statusDescription").doesNotExist())
 				.andExpect(jsonPath("$.mark").doesNotExist());
 	}
 
-	// Проверка ответа со статусом ERROR и полем status_description в snake_case
+	// Проверка ответа со статусом ERROR и полем statusDescription в camelCase
 	@Test
 	void getWorkEvaluation_whenError_shouldReturnStatusAndDescriptionWithoutNulls() throws Exception {
 		when(service.getWorkEvaluation(2L)).thenReturn(
-				new WorkEvaluationResponse(WorkStatus.ERROR, "Invalid survey track geometry", null)
+				new WorkEvaluationResponse(WorkStatus.ERROR, "Work analysis failed after retry attempts", null)
 		);
 
 		mockMvc.perform(get("/api/works/{id}/evaluation", 2L))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("ERROR"))
-				.andExpect(jsonPath("$.status_description").value("Invalid survey track geometry"))
+				.andExpect(jsonPath("$.statusDescription").value("Work analysis failed after retry attempts"))
 				.andExpect(jsonPath("$.mark").doesNotExist());
 	}
 
