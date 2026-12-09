@@ -121,4 +121,20 @@ class DatabaseTransactionExecutorTest {
 				.when(transactionManager).commit(transactionStatus);
 		assertThrows(AmqpConnectException.class, () -> executor.execute(() -> 1L));
 	}
+
+	// Проверка установки PROPAGATION_REQUIRES_NEW и преобразования ошибки подключения к БД
+	@Test
+	void executeInNewTransaction_shouldUseRequiresNewAndHandleDbFailure() {
+		when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
+
+		executor.executeInNewTransaction(() -> {});
+
+		ArgumentCaptor<TransactionDefinition> defCaptor = ArgumentCaptor.forClass(TransactionDefinition.class);
+		verify(transactionManager).getTransaction(defCaptor.capture());
+		assertEquals(TransactionDefinition.PROPAGATION_REQUIRES_NEW, defCaptor.getValue().getPropagationBehavior());
+
+		when(transactionManager.getTransaction(any()))
+				.thenThrow(new CannotCreateTransactionException("Connection refused"));
+		assertThrows(ServiceUnavailableException.class, () -> executor.executeInNewTransaction(() -> {}));
+	}
 }

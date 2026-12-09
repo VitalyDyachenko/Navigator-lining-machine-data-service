@@ -376,4 +376,39 @@ class WorkControllerTest {
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
 				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"));
 	}
+
+	// Проверка возврата ошибки 503 при недоступности брокера RabbitMQ во время загрузки
+	@Test
+	void uploadFiles_whenRabbitMqUnavailable_shouldReturn503() throws Exception {
+		MockMultipartFile surveyFile = new MockMultipartFile(
+				"surveyFile",
+				"#83000235.srv",
+				"application/octet-stream",
+				"survey content".getBytes()
+		);
+		MockMultipartFile calculationFile = new MockMultipartFile(
+				"calculationFile",
+				"#83000235.prm",
+				"application/octet-stream",
+				"calculation content".getBytes()
+		);
+		MockMultipartFile correctionFile = new MockMultipartFile(
+				"correctionFile",
+				"#83000235.crm",
+				"application/octet-stream",
+				"work content".getBytes()
+		);
+
+		when(service.saveFiles(any(), any(), any()))
+				.thenThrow(ServiceUnavailableException.rabbitMq());
+
+		mockMvc.perform(multipart("/api/works")
+						.file(surveyFile)
+						.file(calculationFile)
+						.file(correctionFile))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("RabbitMQ broker is unavailable"));
+	}
 }

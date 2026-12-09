@@ -31,12 +31,15 @@ public class DatabaseTransactionExecutor {
 
 	private final TransactionTemplate writeTemplate;
 	private final TransactionTemplate readOnlyTemplate;
+	private final TransactionTemplate requiresNewTemplate;
 
 	public DatabaseTransactionExecutor(PlatformTransactionManager transactionManager) {
 		this.writeTemplate = new TransactionTemplate(transactionManager);
 		this.readOnlyTemplate = new TransactionTemplate(transactionManager);
 		this.readOnlyTemplate.setReadOnly(true);
 		this.readOnlyTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		this.requiresNewTemplate = new TransactionTemplate(transactionManager);
+		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
 
 	// Выполнение операции записи в транзакции с обработкой недоступности БД
@@ -47,6 +50,14 @@ public class DatabaseTransactionExecutor {
 	// Выполнение операции чтения в read-only транзакции с обработкой недоступности БД
 	public <T> T executeReadOnly(Supplier<T> action) {
 		return runInTemplate(readOnlyTemplate, action);
+	}
+
+	// Выполнение операции в новой независимой транзакции с обработкой недоступности БД
+	public void executeInNewTransaction(Runnable action) {
+		runInTemplate(requiresNewTemplate, () -> {
+			action.run();
+			return null;
+		});
 	}
 
 	private <T> T runInTemplate(TransactionTemplate template, Supplier<T> action) {

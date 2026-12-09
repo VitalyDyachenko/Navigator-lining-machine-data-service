@@ -9,8 +9,11 @@ public class ServiceUnavailableException extends AppException {
 		super(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", message);
 	}
 
-	// Создание исключения при недоступности базы данных PostgreSQL
 	public static ServiceUnavailableException database() {
 		return new ServiceUnavailableException("PostgreSQL database is unavailable");
+	}
+
+	public static ServiceUnavailableException rabbitMq() {
+		return new ServiceUnavailableException("RabbitMQ broker is unavailable");
 	}
 }
