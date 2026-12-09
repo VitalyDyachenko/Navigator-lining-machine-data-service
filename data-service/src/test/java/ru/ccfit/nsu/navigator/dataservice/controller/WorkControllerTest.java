@@ -14,6 +14,7 @@ import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
+import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.service.WorkFilesService;
@@ -360,6 +361,124 @@ class WorkControllerTest {
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"))
 				.andDo(document("work-files/download-archive-not-found",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности базы данных во время загрузки
+	@Test
+	void uploadFiles_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		MockMultipartFile surveyFile = new MockMultipartFile(
+				"surveyFile",
+				"#83000235.srv",
+				"application/octet-stream",
+				"survey content".getBytes()
+		);
+		MockMultipartFile calculationFile = new MockMultipartFile(
+				"calculationFile",
+				"#83000235.prm",
+				"application/octet-stream",
+				"calculation content".getBytes()
+		);
+		MockMultipartFile correctionFile = new MockMultipartFile(
+				"correctionFile",
+				"#83000235.crm",
+				"application/octet-stream",
+				"work content".getBytes()
+		);
+
+		when(service.saveFiles(any(), any(), any()))
+				.thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(multipart("/api/works")
+						.file(surveyFile)
+						.file(calculationFile)
+						.file(correctionFile))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности RabbitMQ и генерация сниппета REST Docs
+	@Test
+	void uploadFiles_whenRabbitMqUnavailable_shouldReturn503() throws Exception {
+		MockMultipartFile surveyFile = new MockMultipartFile(
+				"surveyFile",
+				"#83000235.srv",
+				"application/octet-stream",
+				"survey content".getBytes()
+		);
+		MockMultipartFile calculationFile = new MockMultipartFile(
+				"calculationFile",
+				"#83000235.prm",
+				"application/octet-stream",
+				"calculation content".getBytes()
+		);
+		MockMultipartFile correctionFile = new MockMultipartFile(
+				"correctionFile",
+				"#83000235.crm",
+				"application/octet-stream",
+				"work content".getBytes()
+		);
+
+		when(service.saveFiles(any(), any(), any()))
+				.thenThrow(ServiceUnavailableException.rabbitMq());
+
+		mockMvc.perform(multipart("/api/works")
+						.file(surveyFile)
+						.file(calculationFile)
+						.file(correctionFile))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("RabbitMQ broker is unavailable"))
+				.andDo(document("work-files/upload-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности БД для информации о файлах
+	@Test
+	void getWorkFilesInfo_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(service.getWorkFilesInfo(1L)).thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(get("/api/works/{id}", 1L))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"))
+				.andDo(document("work-files/get-info-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности БД во время скачивания одного файла
+	@Test
+	void downloadFile_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(service.getFile(1L, "survey")).thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(get("/api/works/{id}/files/{type}", 1L, "survey"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"))
+				.andDo(document("work-files/download-file-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности БД во время скачивания архива
+	@Test
+	void downloadWorkFiles_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(service.getFilesArchive(1L)).thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(get("/api/works/{id}/files", 1L))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"))
+				.andDo(document("work-files/download-archive-service-unavailable",
 						preprocessResponse(prettyPrint())
 				));
 	}

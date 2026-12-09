@@ -12,6 +12,7 @@ import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
+import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.CrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.PrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.messaging.WorkAnalysisRequestedEvent;
@@ -28,6 +29,7 @@ import java.io.InputStream;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -35,7 +37,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class WorkFilesServiceTest {
@@ -50,20 +56,29 @@ class WorkFilesServiceTest {
 	private CorrectionPersistenceService correctionPersistenceService;
 	@Mock
 	private ApplicationEventPublisher eventPublisher;
+	@Mock
+	private DatabaseTransactionExecutor transactionExecutor;
 
 	private WorkFilesService service;
 
 	@BeforeEach
 	void setUp() {
+		lenient().when(transactionExecutor.execute(any()))
+				.thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+		lenient().when(transactionExecutor.executeReadOnly(any()))
+				.thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+
 		service = new WorkFilesService(
 				filesRepository,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
-				eventPublisher
+				eventPublisher,
+				transactionExecutor
 		);
 	}
 
+	// Проверка разбора, сохранения всех трёх файлов и публикации события анализа
 	@Test
 	void shouldParseAndPersistAllThreeFilesWithSingleBaseFilename() throws Exception {
 		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.srv", "/srv/srv2.srv");
@@ -86,6 +101,7 @@ class WorkFilesServiceTest {
 		verify(eventPublisher).publishEvent(new WorkAnalysisRequestedEvent(77L));
 	}
 
+	// Проверка отказа до открытия транзакции БД при ошибке парсинга CRM
 	@Test
 	void shouldFailBeforeAnyPersistenceWhenCrmIsInvalid() throws Exception {
 		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.srv", "/srv/srv2.srv");
@@ -96,6 +112,7 @@ class WorkFilesServiceTest {
 
 		assertThrows(CrmParsingException.class, () -> service.saveFiles(srvFile, prmFile, brokenCrm));
 		verifyNoInteractions(
+				transactionExecutor,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
@@ -104,6 +121,7 @@ class WorkFilesServiceTest {
 		);
 	}
 
+	// Проверка остановки сохранения файлов и публикации события при сбое валидации проекта
 	@Test
 	void shouldNotSaveWorkFilesWhenCalculationValidationFails() throws Exception {
 		MockMultipartFile srvFile = loadMultipart("surveyFile", "work1.srv", "/srv/srv.srv");
@@ -123,6 +141,7 @@ class WorkFilesServiceTest {
 		);
 	}
 
+	// Проверка приёма расширений в верхнем регистре при совпадении базового имени
 	@Test
 	void shouldAcceptUppercaseExtensionsWithMatchingCaseSensitiveBaseName() throws Exception {
 		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.SRV", "/srv/srv2.srv");
@@ -141,6 +160,7 @@ class WorkFilesServiceTest {
 		verify(eventPublisher).publishEvent(new WorkAnalysisRequestedEvent(99L));
 	}
 
+	// Проверка отклонения файла с неверным расширением без обращения к БД
 	@Test
 	void shouldRejectWrongFileExtensionWithInvalidWorkFilesException() throws Exception {
 		MockMultipartFile wrongSrv = loadMultipart("surveyFile", "work2.crm", "/crm/crm2.crm");
@@ -149,6 +169,7 @@ class WorkFilesServiceTest {
 
 		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(wrongSrv, prmFile, crmFile));
 		verifyNoInteractions(
+				transactionExecutor,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
@@ -157,6 +178,7 @@ class WorkFilesServiceTest {
 		);
 	}
 
+	// Проверка отклонения файла с чужой известной сигнатурой без обращения к БД
 	@Test
 	void shouldRejectForeignKnownSignatureEvenWithValidExtension() throws Exception {
 		MockMultipartFile spoofedSrv = loadMultipart("surveyFile", "work2.srv", "/crm/crm2.crm");
@@ -165,6 +187,7 @@ class WorkFilesServiceTest {
 
 		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(spoofedSrv, prmFile, crmFile));
 		verifyNoInteractions(
+				transactionExecutor,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
@@ -173,6 +196,7 @@ class WorkFilesServiceTest {
 		);
 	}
 
+	// Проверка отклонения пустого файла без обращения к БД
 	@Test
 	void shouldRejectEmptyFileWithInvalidWorkFilesException() throws Exception {
 		MockMultipartFile emptySrv = new MockMultipartFile(
@@ -183,6 +207,7 @@ class WorkFilesServiceTest {
 
 		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(emptySrv, prmFile, crmFile));
 		verifyNoInteractions(
+				transactionExecutor,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
@@ -191,6 +216,7 @@ class WorkFilesServiceTest {
 		);
 	}
 
+	// Проверка отклонения файлов с несовпадающими именами или разным регистром
 	@Test
 	void shouldRejectMismatchedOrDifferentCaseFilenames() throws Exception {
 		MockMultipartFile srvFile = loadMultipart("surveyFile", "Work2.srv", "/srv/srv2.srv");
@@ -199,6 +225,7 @@ class WorkFilesServiceTest {
 
 		assertThrows(InvalidWorkFilesException.class, () -> service.saveFiles(srvFile, prmFile, crmFile));
 		verifyNoInteractions(
+				transactionExecutor,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
@@ -207,6 +234,7 @@ class WorkFilesServiceTest {
 		);
 	}
 
+	// Проверка восстановления расширений при скачивании отдельных файлов и ZIP-архива
 	@Test
 	void shouldRestoreExtensionOnDownloadAndArchive() throws Exception {
 		WorkFiles stored = new WorkFiles(
@@ -236,6 +264,22 @@ class WorkFilesServiceTest {
 			}
 		}
 		assertEquals(Set.of("#83000235.srv", "#83000235.prm", "#83000235.crm"), entryNames);
+	}
+
+	// Проверка проброса ServiceUnavailableException при недоступности БД в операциях записи и чтения
+	@Test
+	void shouldPropagateServiceUnavailableWhenDatabaseIsDown() throws Exception {
+		MockMultipartFile srvFile = loadMultipart("surveyFile", "work2.srv", "/srv/srv2.srv");
+		MockMultipartFile prmFile = loadMultipart("calculationFile", "work2.prm", "/prm/prm2.prm");
+		MockMultipartFile crmFile = loadMultipart("correctionFile", "work2.crm", "/crm/crm2.crm");
+
+		doThrow(ServiceUnavailableException.database()).when(transactionExecutor).execute(any());
+		doThrow(ServiceUnavailableException.database()).when(transactionExecutor).executeReadOnly(any());
+
+		assertThrows(ServiceUnavailableException.class, () -> service.saveFiles(srvFile, prmFile, crmFile));
+		assertThrows(ServiceUnavailableException.class, () -> service.getWorkFilesInfo(10L));
+		assertThrows(ServiceUnavailableException.class, () -> service.getFile(10L, "survey"));
+		assertThrows(ServiceUnavailableException.class, () -> service.getFilesArchive(10L));
 	}
 
 	private MockMultipartFile loadMultipart(String partName, String filename, String resourcePath) throws Exception {

@@ -2,7 +2,6 @@ package ru.ccfit.nsu.navigator.dataservice.service;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
@@ -48,23 +47,24 @@ public class WorkFilesService {
     private final CalculationPersistenceService calculationPersistenceService;
     private final CorrectionPersistenceService correctionPersistenceService;
     private final ApplicationEventPublisher eventPublisher;
+    private final DatabaseTransactionExecutor transactionExecutor;
 
     public WorkFilesService(
             WorkFilesRepository filesRepository,
             SurveyPersistenceService surveyPersistenceService,
             CalculationPersistenceService calculationPersistenceService,
             CorrectionPersistenceService correctionPersistenceService,
-            ApplicationEventPublisher eventPublisher
-
+            ApplicationEventPublisher eventPublisher,
+            DatabaseTransactionExecutor transactionExecutor
     ) {
         this.filesRepository = filesRepository;
         this.surveyPersistenceService = surveyPersistenceService;
         this.calculationPersistenceService = calculationPersistenceService;
         this.correctionPersistenceService = correctionPersistenceService;
         this.eventPublisher = eventPublisher;
+        this.transactionExecutor = transactionExecutor;
     }
 
-    @Transactional
     public Long saveFiles(
             MultipartFile surveyFile,
             MultipartFile calculationFile,
@@ -98,22 +98,25 @@ public class WorkFilesService {
         PrmCalculation calculation = new CalculationParser().parse(calculationBytes);
         CrmCorrection correction = new CorrectionParser().parse(workBytes);
 
-        Long workId = surveyPersistenceService.save(survey);
-        calculationPersistenceService.save(workId, survey, calculation);
-        correctionPersistenceService.save(workId, survey, correction);
+        // Выполнение записи в БД и постановки события после завершения парсинга
+        return transactionExecutor.execute(() -> {
+            Long workId = surveyPersistenceService.save(survey);
+            calculationPersistenceService.save(workId, survey, calculation);
+            correctionPersistenceService.save(workId, survey, correction);
 
-        WorkFiles files = new WorkFiles(
-                workId,
-                surveyBaseName,
-                surveyBytes,
-                calculationBytes,
-                workBytes
-        );
+            WorkFiles files = new WorkFiles(
+                    workId,
+                    surveyBaseName,
+                    surveyBytes,
+                    calculationBytes,
+                    workBytes
+            );
 
-        filesRepository.save(files);
-        eventPublisher.publishEvent(new WorkAnalysisRequestedEvent(workId));
+            filesRepository.save(files);
+            eventPublisher.publishEvent(new WorkAnalysisRequestedEvent(workId));
 
-        return workId;
+            return workId;
+        });
     }
 
     // Проверка непустоты файла, расширения и выделение базового имени без пути и формата
@@ -158,16 +161,18 @@ public class WorkFilesService {
         }
     }
 
-    @Transactional(readOnly = true)
     public WorkFilesResponse getWorkFilesInfo(Long id) {
-        return filesRepository.findFilesInfoById(id)
-                .orElseThrow(() -> new WorkNotFoundException(id));
+        return transactionExecutor.executeReadOnly(() ->
+                filesRepository.findFilesInfoById(id)
+                        .orElseThrow(() -> new WorkNotFoundException(id))
+        );
     }
 
-    @Transactional(readOnly = true)
     public DownloadFileResponse getFile(Long id, String type) {
-        WorkFiles files = filesRepository.findById(id)
-                .orElseThrow(() -> new WorkNotFoundException(id));
+        WorkFiles files = transactionExecutor.executeReadOnly(() ->
+                filesRepository.findById(id)
+                        .orElseThrow(() -> new WorkNotFoundException(id))
+        );
         String baseName = files.getFilename();
 
         return switch (type) {
@@ -187,10 +192,11 @@ public class WorkFilesService {
         };
     }
 
-    @Transactional(readOnly = true)
     public byte[] getFilesArchive(Long id) throws IOException {
-        WorkFiles files = filesRepository.findById(id)
-                .orElseThrow(() -> new WorkNotFoundException(id));
+        WorkFiles files = transactionExecutor.executeReadOnly(() ->
+                filesRepository.findById(id)
+                        .orElseThrow(() -> new WorkNotFoundException(id))
+        );
         String baseName = sanitizeBaseFilename(files.getFilename());
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
