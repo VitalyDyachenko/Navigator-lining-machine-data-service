@@ -246,9 +246,9 @@ class WorkFilesServiceTest {
 		);
 		when(filesRepository.findById(10L)).thenReturn(Optional.of(stored));
 
-		DownloadFileResponse survey = service.getFile(10L, "survey");
-		DownloadFileResponse calc = service.getFile(10L, "calculation");
-		DownloadFileResponse work = service.getFile(10L, "work");
+		DownloadFileResponse survey = service.getFile(10L, "srv");
+		DownloadFileResponse calc = service.getFile(10L, "prm");
+		DownloadFileResponse work = service.getFile(10L, "crm");
 
 		assertEquals("#83000235.srv", survey.filename());
 		assertEquals("#83000235.prm", calc.filename());
@@ -278,7 +278,7 @@ class WorkFilesServiceTest {
 
 		assertThrows(ServiceUnavailableException.class, () -> service.saveFiles(srvFile, prmFile, crmFile));
 		assertThrows(ServiceUnavailableException.class, () -> service.getWorkFilesInfo(10L));
-		assertThrows(ServiceUnavailableException.class, () -> service.getFile(10L, "survey"));
+		assertThrows(ServiceUnavailableException.class, () -> service.getFile(10L, "srv"));
 		assertThrows(ServiceUnavailableException.class, () -> service.getFilesArchive(10L));
 	}
 

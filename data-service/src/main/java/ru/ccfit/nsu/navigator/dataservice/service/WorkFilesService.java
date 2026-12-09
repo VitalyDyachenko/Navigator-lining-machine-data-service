@@ -176,15 +176,15 @@ public class WorkFilesService {
         String baseName = files.getFilename();
 
         return switch (type) {
-            case "survey" -> new DownloadFileResponse(
+            case "srv" -> new DownloadFileResponse(
                     baseName + SURVEY_SPEC.extension(),
                     files.getSurveyFile()
             );
-            case "calculation" -> new DownloadFileResponse(
+            case "prm" -> new DownloadFileResponse(
                     baseName + CALCULATION_SPEC.extension(),
                     files.getCalculationFile()
             );
-            case "work" -> new DownloadFileResponse(
+            case "crm" -> new DownloadFileResponse(
                     baseName + WORK_SPEC.extension(),
                     files.getWorkFile()
             );

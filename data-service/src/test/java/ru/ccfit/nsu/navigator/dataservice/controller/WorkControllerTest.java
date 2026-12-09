@@ -290,9 +290,9 @@ class WorkControllerTest {
 				"#83000235.srv",
 				"test binary content".getBytes()
 		);
-		when(service.getFile(1L, "survey")).thenReturn(fileResponse);
+		when(service.getFile(1L, "srv")).thenReturn(fileResponse);
 
-		mockMvc.perform(get("/api/works/{id}/files/{type}", 1L, "survey"))
+		mockMvc.perform(get("/api/works/{id}/files/{type}", 1L, "srv"))
 				.andExpect(status().isOk())
 				.andExpect(header().exists(HttpHeaders.CONTENT_DISPOSITION))
 				.andDo(document("work-files/download-file",
@@ -300,7 +300,7 @@ class WorkControllerTest {
 						endpoint(),
 						pathParameters(
 								parameterWithName("id").description("Уникальный ID работы"),
-								parameterWithName("type").description("Тип скачиваемого файла (`survey` (съёмка), `calculation` (проект) или `work` (выправка))")
+								parameterWithName("type").description("Тип скачиваемого файла (`srv` (съёмка), `prm` (проект) или `crm` (выправка))")
 						)
 				));
 	}
@@ -321,10 +321,10 @@ class WorkControllerTest {
 
 	@Test
 	void downloadFile_whenNotFound_shouldReturn404() throws Exception {
-		when(service.getFile(999L, "survey"))
+		when(service.getFile(999L, "srv"))
 				.thenThrow(new WorkNotFoundException(999L));
 
-		mockMvc.perform(get("/api/works/{id}/files/{type}", 999L, "survey"))
+		mockMvc.perform(get("/api/works/{id}/files/{type}", 999L, "srv"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"))
@@ -456,9 +456,9 @@ class WorkControllerTest {
 	// Проверка возврата ошибки 503 при недоступности БД во время скачивания одного файла
 	@Test
 	void downloadFile_whenDatabaseUnavailable_shouldReturn503() throws Exception {
-		when(service.getFile(1L, "survey")).thenThrow(ServiceUnavailableException.database());
+		when(service.getFile(1L, "srv")).thenThrow(ServiceUnavailableException.database());
 
-		mockMvc.perform(get("/api/works/{id}/files/{type}", 1L, "survey"))
+		mockMvc.perform(get("/api/works/{id}/files/{type}", 1L, "srv"))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))

@@ -56,7 +56,7 @@ public class WorkFilesController {
     public ResponseEntity<byte[]> downloadFile(
             @PathVariable
             Long id,
-            @Parameter(schema = @Schema(allowableValues = {"survey", "calculation", "work"}))
+            @Parameter(schema = @Schema(allowableValues = {"srv", "prm", "crm"}))
             @PathVariable
             String type
     ) {
