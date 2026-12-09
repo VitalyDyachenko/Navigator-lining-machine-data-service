@@ -1,12 +1,19 @@
 package ru.ccfit.nsu.navigator.dataservice.service;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.messaging.WorkAnalysisRequestedEvent;
@@ -17,6 +24,7 @@ import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCalculation;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.SurveyParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.CalculationPersistenceService;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.CorrectionPersistenceService;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.SurveyPersistenceService;
@@ -24,6 +32,9 @@ import ru.ccfit.nsu.navigator.dataservice.service.persistence.SurveyPersistenceS
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -32,6 +43,8 @@ import java.util.zip.ZipOutputStream;
 
 @Service
 public class WorkFilesService {
+    public static final int MAX_PAGE_SIZE = 200;
+
     private static final int SIGNATURE_LENGTH = 6;
     private static final ExpectedFileSpec SURVEY_SPEC = new ExpectedFileSpec("surveyFile", ".srv", "NavSRV");
     private static final ExpectedFileSpec CALCULATION_SPEC = new ExpectedFileSpec("calculationFile", ".prm", "NavPRM");
@@ -43,6 +56,7 @@ public class WorkFilesService {
     );
 
     private final WorkFilesRepository filesRepository;
+    private final WorkRepository workRepository;
     private final SurveyPersistenceService surveyPersistenceService;
     private final CalculationPersistenceService calculationPersistenceService;
     private final CorrectionPersistenceService correctionPersistenceService;
@@ -51,6 +65,7 @@ public class WorkFilesService {
 
     public WorkFilesService(
             WorkFilesRepository filesRepository,
+            WorkRepository workRepository,
             SurveyPersistenceService surveyPersistenceService,
             CalculationPersistenceService calculationPersistenceService,
             CorrectionPersistenceService correctionPersistenceService,
@@ -58,13 +73,13 @@ public class WorkFilesService {
             DatabaseTransactionExecutor transactionExecutor
     ) {
         this.filesRepository = filesRepository;
+        this.workRepository = workRepository;
         this.surveyPersistenceService = surveyPersistenceService;
         this.calculationPersistenceService = calculationPersistenceService;
         this.correctionPersistenceService = correctionPersistenceService;
         this.eventPublisher = eventPublisher;
         this.transactionExecutor = transactionExecutor;
     }
-
     public Long saveFiles(
             MultipartFile surveyFile,
             MultipartFile calculationFile,
@@ -208,6 +223,64 @@ public class WorkFilesService {
         }
 
         return output.toByteArray();
+    }
+
+    // Валидация параметров и загрузка страницы таблицы статусов файлов работ в UTC
+    public WorkFilesStatusTableResponse getWorkFilesStatus(
+            LocalDate from,
+            LocalDate to,
+            String statusRaw,
+            int page,
+            int size
+    ) {
+        validatePeriod(from, to);
+        validatePagination(page, size);
+        WorkStatus status = parseStatusFilter(statusRaw);
+
+        Instant fromInclusive = from != null ? from.atStartOfDay(ZoneOffset.UTC).toInstant() : null;
+        Instant toExclusive = to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : null;
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<WorkFilesStatusResponse> result = transactionExecutor.executeReadOnly(() ->
+                workRepository.findWorkFilesStatuses(fromInclusive, toExclusive, status, pageable)
+        );
+        return new WorkFilesStatusTableResponse(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages()
+        );
+    }
+
+    private void validatePeriod(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new InvalidFilterException("Start date 'from' must not be after end date 'to'");
+        }
+    }
+
+    private void validatePagination(int page, int size) {
+        if (page < 0) {
+            throw new InvalidFilterException("Page index 'page' must not be negative");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidFilterException("Page size 'size' must be between 1 and " + MAX_PAGE_SIZE);
+        }
+    }
+
+    private WorkStatus parseStatusFilter(String statusRaw) {
+        if (statusRaw == null || statusRaw.isBlank()) {
+            return null;
+        }
+        String normalized = statusRaw.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "ANALYZING" -> WorkStatus.ANALYZING;
+            case "DONE" -> WorkStatus.DONE;
+            case "ERROR" -> WorkStatus.ERROR;
+            default -> throw new InvalidFilterException(
+                    "Invalid status value: '" + statusRaw + "'. Allowed values: ANALYZING, DONE, ERROR"
+            );
+        };
     }
 
     private void addToZip(

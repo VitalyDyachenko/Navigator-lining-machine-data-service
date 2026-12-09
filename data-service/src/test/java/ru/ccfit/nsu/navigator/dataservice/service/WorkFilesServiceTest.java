@@ -7,10 +7,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.CrmParsingException;
@@ -20,13 +26,18 @@ import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCalculation;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.CalculationPersistenceService;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.CorrectionPersistenceService;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.SurveyPersistenceService;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -49,6 +60,8 @@ class WorkFilesServiceTest {
 	@Mock
 	private WorkFilesRepository filesRepository;
 	@Mock
+	private WorkRepository workRepository;
+	@Mock
 	private SurveyPersistenceService surveyPersistenceService;
 	@Mock
 	private CalculationPersistenceService calculationPersistenceService;
@@ -70,6 +83,7 @@ class WorkFilesServiceTest {
 
 		service = new WorkFilesService(
 				filesRepository,
+				workRepository,
 				surveyPersistenceService,
 				calculationPersistenceService,
 				correctionPersistenceService,
@@ -266,6 +280,88 @@ class WorkFilesServiceTest {
 		assertEquals(Set.of("#83000235.srv", "#83000235.prm", "#83000235.crm"), entryNames);
 	}
 
+	// Проверка расчёта UTC-границ периода, разбора статуса без учёта регистра и сборки пагинации
+	@Test
+	void getWorkFilesStatus_shouldConvertDatesToUtcAndMapPageMetadata() {
+		List<WorkFilesStatusResponse> rows = List.of(
+				new WorkFilesStatusResponse(
+						Instant.parse("2025-05-10T14:30:00Z"),
+						1L,
+						"#83000235",
+						WorkStatus.DONE,
+						null,
+						new BigDecimal("8.50")
+				)
+		);
+		PageRequest pageable = PageRequest.of(1, 25);
+		when(workRepository.findWorkFilesStatuses(
+				Instant.parse("2025-01-01T00:00:00Z"),
+				Instant.parse("2026-01-01T00:00:00Z"),
+				WorkStatus.DONE,
+				pageable
+		)).thenReturn(new PageImpl<>(rows, pageable, 55));
+
+		WorkFilesStatusTableResponse response = service.getWorkFilesStatus(
+				LocalDate.of(2025, 1, 1),
+				LocalDate.of(2025, 12, 31),
+				" done ",
+				1,
+				25
+		);
+
+		assertEquals(rows, response.works());
+		assertEquals(1, response.page());
+		assertEquals(25, response.size());
+		assertEquals(55L, response.totalElements());
+		assertEquals(3, response.totalPages());
+	}
+
+	// Проверка вызова без периода и фильтра статуса с параметрами пагинации по умолчанию
+	@Test
+	void getWorkFilesStatus_whenFiltersOmitted_shouldPassNulls() {
+		PageRequest pageable = PageRequest.of(0, 50);
+		when(workRepository.findWorkFilesStatuses(null, null, null, pageable))
+				.thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+		WorkFilesStatusTableResponse response = service.getWorkFilesStatus(null, null, "  ", 0, 50);
+
+		assertEquals(List.of(), response.works());
+		assertEquals(0L, response.totalElements());
+		assertEquals(0, response.totalPages());
+	}
+
+	// Проверка отклонения неверного периода, пагинации и неизвестного статуса без обращения к БД
+	@Test
+	void getWorkFilesStatus_whenParamsInvalid_shouldThrowInvalidFilterException() {
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorkFilesStatus(
+						LocalDate.of(2025, 5, 10),
+						LocalDate.of(2025, 5, 1),
+						null,
+						0,
+						50
+				)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorkFilesStatus(null, null, "unknown", 0, 50)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorkFilesStatus(null, null, null, -1, 50)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorkFilesStatus(null, null, null, 0, 0)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorkFilesStatus(null, null, null, 0, 201)
+		);
+		verifyNoInteractions(transactionExecutor, workRepository);
+	}
+
 	// Проверка проброса ServiceUnavailableException при недоступности БД в операциях записи и чтения
 	@Test
 	void shouldPropagateServiceUnavailableWhenDatabaseIsDown() throws Exception {
@@ -280,6 +376,7 @@ class WorkFilesServiceTest {
 		assertThrows(ServiceUnavailableException.class, () -> service.getWorkFilesInfo(10L));
 		assertThrows(ServiceUnavailableException.class, () -> service.getFile(10L, "srv"));
 		assertThrows(ServiceUnavailableException.class, () -> service.getFilesArchive(10L));
+		assertThrows(ServiceUnavailableException.class, () -> service.getWorkFilesStatus(null, null, null, 0, 50));
 	}
 
 	private MockMultipartFile loadMultipart(String partName, String filename, String resourcePath) throws Exception {

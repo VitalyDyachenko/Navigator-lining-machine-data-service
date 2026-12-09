@@ -3,11 +3,14 @@ package ru.ccfit.nsu.navigator.dataservice.repository.work;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
-// Пользовательский контракт выборки строк таблицы работ с динамической фильтрацией, сортировкой и пагинацией
+// Пользовательский контракт выборки строк таблиц работ с динамической фильтрацией, сортировкой и пагинацией
 public interface WorkRepositoryCustom {
 
 	// Поиск страницы выполненных работ с опциональными границами периода, фильтрами и сортировкой по оценке
@@ -17,6 +20,14 @@ public interface WorkRepositoryCustom {
 			String machineName,
 			String directionName,
 			MarkSortDirection markSort,
+			Pageable pageable
+	);
+
+	// Поиск страницы статусов загруженных файлов работ с опциональными границами периода и фильтром по статусу
+	Page<WorkFilesStatusResponse> findWorkFilesStatuses(
+			Instant fromInclusive,
+			Instant toExclusive,
+			WorkStatus status,
 			Pageable pageable
 	);
 }

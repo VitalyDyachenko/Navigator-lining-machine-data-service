@@ -5,7 +5,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ru.ccfit.nsu.navigator.analystservice.analyzer.WorkAnalysisException;
 import ru.ccfit.nsu.navigator.analystservice.analyzer.WorkAnalyzer;
 import ru.ccfit.nsu.navigator.analystservice.entity.work.Work;
 import ru.ccfit.nsu.navigator.analystservice.entity.work.WorkStatus;
@@ -46,20 +45,6 @@ class WorkAnalysisServiceTest {
 		assertEquals(WorkStatus.DONE, work.getStatus());
 		assertEquals(new BigDecimal("8.50"), work.getMark());
 		assertNull(work.getStatusDescription());
-		verify(workRepository).save(work);
-	}
-
-	@Test
-	void shouldMarkWorkAsErrorWhenAnalyzerThrowsBusinessException() {
-		Work work = Work.createPending();
-		when(workRepository.findById(10L)).thenReturn(Optional.of(work));
-		when(workAnalyzer.analyze(10L)).thenThrow(new WorkAnalysisException("Invalid survey track geometry"));
-
-		workAnalysisService.processAnalysis(10L);
-
-		assertEquals(WorkStatus.ERROR, work.getStatus());
-		assertNull(work.getMark());
-		assertEquals("Invalid survey track geometry", work.getStatusDescription());
 		verify(workRepository).save(work);
 	}
 

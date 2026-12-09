@@ -11,11 +11,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,6 +42,9 @@ class WorkRepositoryImplTest {
 	@Mock
 	private TypedQuery<WorkSummaryResponse> dataQuery;
 
+	@Mock
+	private TypedQuery<WorkFilesStatusResponse> statusDataQuery;
+
 	private WorkRepositoryImpl repository;
 
 	@BeforeEach
@@ -46,6 +52,7 @@ class WorkRepositoryImplTest {
 		repository = new WorkRepositoryImpl(entityManager);
 		lenient().when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
 		lenient().when(entityManager.createQuery(anyString(), eq(WorkSummaryResponse.class))).thenReturn(dataQuery);
+		lenient().when(entityManager.createQuery(anyString(), eq(WorkFilesStatusResponse.class))).thenReturn(statusDataQuery);
 		lenient().when(countQuery.getSingleResult()).thenReturn(1L);
 		lenient().when(dataQuery.getResultList()).thenReturn(List.of(
 				new WorkSummaryResponse(
@@ -53,6 +60,16 @@ class WorkRepositoryImplTest {
 						LocalDateTime.of(2025, 1, 17, 14, 55),
 						"КВЛ-П",
 						"Новосибирск-Красноярск",
+						new BigDecimal("8.50")
+				)
+		));
+		lenient().when(statusDataQuery.getResultList()).thenReturn(List.of(
+				new WorkFilesStatusResponse(
+						Instant.parse("2025-01-17T14:55:00Z"),
+						1L,
+						"#83000235",
+						WorkStatus.DONE,
+						null,
 						new BigDecimal("8.50")
 				)
 		));
@@ -143,5 +160,79 @@ class WorkRepositoryImplTest {
 		assertTrue(result.isEmpty());
 		assertEquals(10L, result.getTotalElements());
 		verify(entityManager, never()).createQuery(anyString(), eq(WorkSummaryResponse.class));
+	}
+
+	// Проверка выборки статусов файлов работ без фильтров с сортировкой по убыванию даты загрузки
+	@Test
+	void findWorkFilesStatuses_withoutFilters_shouldOmitWhereAndOrderByUploadTimeDesc() {
+		Page<WorkFilesStatusResponse> result = repository.findWorkFilesStatuses(
+				null,
+				null,
+				null,
+				PageRequest.of(0, 50)
+		);
+
+		assertEquals(1, result.getContent().size());
+		assertEquals(1L, result.getTotalElements());
+
+		ArgumentCaptor<String> jpqlCaptor = ArgumentCaptor.forClass(String.class);
+		verify(entityManager).createQuery(jpqlCaptor.capture(), eq(WorkFilesStatusResponse.class));
+		String jpql = jpqlCaptor.getValue();
+
+		assertFalse(jpql.contains("WHERE "));
+		assertTrue(jpql.endsWith("ORDER BY w.uploadTime DESC, w.id DESC"));
+
+		verify(statusDataQuery).setFirstResult(0);
+		verify(statusDataQuery).setMaxResults(50);
+	}
+
+	// Проверка фильтрации статусов файлов работ по UTC-периоду, статусу и смещению страницы
+	@Test
+	void findWorkFilesStatuses_withPeriodStatusAndPage_shouldApplyPredicatesAndPagination() {
+		Instant from = LocalDateTime.of(2025, 1, 1, 0, 0).toInstant(ZoneOffset.UTC);
+		Instant to = LocalDateTime.of(2026, 1, 1, 0, 0).toInstant(ZoneOffset.UTC);
+		lenient().when(countQuery.getSingleResult()).thenReturn(120L);
+
+		Page<WorkFilesStatusResponse> result = repository.findWorkFilesStatuses(
+				from,
+				to,
+				WorkStatus.ERROR,
+				PageRequest.of(2, 25)
+		);
+
+		assertEquals(120L, result.getTotalElements());
+		assertEquals(5, result.getTotalPages());
+
+		ArgumentCaptor<String> jpqlCaptor = ArgumentCaptor.forClass(String.class);
+		verify(entityManager).createQuery(jpqlCaptor.capture(), eq(WorkFilesStatusResponse.class));
+		String jpql = jpqlCaptor.getValue();
+
+		assertTrue(jpql.contains("WHERE w.uploadTime >= :fromInclusive"));
+		assertTrue(jpql.contains("AND w.uploadTime < :toExclusive"));
+		assertTrue(jpql.contains("AND w.status = :status"));
+		assertTrue(jpql.endsWith("ORDER BY w.uploadTime DESC, w.id DESC"));
+
+		verify(statusDataQuery).setParameter("fromInclusive", from);
+		verify(statusDataQuery).setParameter("toExclusive", to);
+		verify(statusDataQuery).setParameter("status", WorkStatus.ERROR);
+		verify(statusDataQuery).setFirstResult(50);
+		verify(statusDataQuery).setMaxResults(25);
+	}
+
+	// Проверка пропуска запроса содержимого таблицы статусов при смещении за пределы общего числа записей
+	@Test
+	void findWorkFilesStatuses_whenOffsetExceedsTotal_shouldSkipDataQuery() {
+		lenient().when(countQuery.getSingleResult()).thenReturn(10L);
+
+		Page<WorkFilesStatusResponse> result = repository.findWorkFilesStatuses(
+				null,
+				null,
+				WorkStatus.ANALYZING,
+				PageRequest.of(1, 50)
+		);
+
+		assertTrue(result.isEmpty());
+		assertEquals(10L, result.getTotalElements());
+		verify(entityManager, never()).createQuery(anyString(), eq(WorkFilesStatusResponse.class));
 	}
 }

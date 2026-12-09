@@ -7,13 +7,16 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
-// Реализация динамических запросов таблицы выполненных работ через EntityManager
+// Реализация динамических запросов таблиц работ через EntityManager
 @Repository
 public class WorkRepositoryImpl implements WorkRepositoryCustom {
 
@@ -36,13 +39,29 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			WHERE w.status = :status
 			""";
 
+	private static final String FILES_STATUS_SELECT_PROJECTION = """
+			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse(
+				w.uploadTime,
+				w.id,
+				wf.filename,
+				w.status,
+				w.statusDescription,
+				w.mark
+			)
+			""";
+
+	private static final String FILES_STATUS_BASE_FROM = """
+			FROM Work w
+			JOIN WorkFiles wf ON wf.id = w.id
+			""";
+
 	private final EntityManager entityManager;
 
 	public WorkRepositoryImpl(EntityManager entityManager) {
 		this.entityManager = entityManager;
 	}
 
-	// Построение запроса подсчёта и выборки страницы только с заданными фильтрами и сортировкой
+	// Построение запроса подсчёта и выборки страницы выполненных работ с фильтрами и сортировкой
 	@Override
 	public Page<WorkSummaryResponse> findDoneWorkSummaries(
 			LocalDateTime fromInclusive,
@@ -76,6 +95,43 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		dataQuery.setMaxResults(pageable.getPageSize());
 
 		List<WorkSummaryResponse> content = dataQuery.getResultList();
+		return new PageImpl<>(content, pageable, totalElements);
+	}
+
+	// Построение запроса подсчёта и выборки страницы статусов загруженных файлов работ
+	@Override
+	public Page<WorkFilesStatusResponse> findWorkFilesStatuses(
+			Instant fromInclusive,
+			Instant toExclusive,
+			WorkStatus status,
+			Pageable pageable
+	) {
+		String fromAndWhereClause = FILES_STATUS_BASE_FROM + buildFilesStatusWhereClause(fromInclusive, toExclusive, status);
+
+		TypedQuery<Long> countQuery = entityManager.createQuery(
+				"SELECT COUNT(w.id)\n" + fromAndWhereClause,
+				Long.class
+		);
+		bindFilesStatusParameters(countQuery, fromInclusive, toExclusive, status);
+		Long totalResult = countQuery.getSingleResult();
+		long totalElements = totalResult != null ? totalResult : 0L;
+
+		if (totalElements == 0L || pageable.getOffset() >= totalElements) {
+			return new PageImpl<>(List.of(), pageable, totalElements);
+		}
+
+		String dataJpql = FILES_STATUS_SELECT_PROJECTION
+				+ fromAndWhereClause
+				+ "ORDER BY w.uploadTime DESC, w.id DESC";
+		TypedQuery<WorkFilesStatusResponse> dataQuery = entityManager.createQuery(
+				dataJpql,
+				WorkFilesStatusResponse.class
+		);
+		bindFilesStatusParameters(dataQuery, fromInclusive, toExclusive, status);
+		dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
+		dataQuery.setMaxResults(pageable.getPageSize());
+
+		List<WorkFilesStatusResponse> content = dataQuery.getResultList();
 		return new PageImpl<>(content, pageable, totalElements);
 	}
 
@@ -120,6 +176,44 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		}
 		if (directionName != null) {
 			query.setParameter("directionName", directionName);
+		}
+	}
+
+	private String buildFilesStatusWhereClause(
+			Instant fromInclusive,
+			Instant toExclusive,
+			WorkStatus status
+	) {
+		List<String> predicates = new ArrayList<>();
+		if (fromInclusive != null) {
+			predicates.add("w.uploadTime >= :fromInclusive");
+		}
+		if (toExclusive != null) {
+			predicates.add("w.uploadTime < :toExclusive");
+		}
+		if (status != null) {
+			predicates.add("w.status = :status");
+		}
+		if (predicates.isEmpty()) {
+			return "";
+		}
+		return "WHERE " + String.join("\n  AND ", predicates) + "\n";
+	}
+
+	private void bindFilesStatusParameters(
+			TypedQuery<?> query,
+			Instant fromInclusive,
+			Instant toExclusive,
+			WorkStatus status
+	) {
+		if (fromInclusive != null) {
+			query.setParameter("fromInclusive", fromInclusive);
+		}
+		if (toExclusive != null) {
+			query.setParameter("toExclusive", toExclusive);
+		}
+		if (status != null) {
+			query.setParameter("status", status);
 		}
 	}
 

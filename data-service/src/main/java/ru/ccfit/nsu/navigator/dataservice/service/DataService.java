@@ -18,7 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Сервис чтения таблицы выполненных работ и справочников фильтрации
+// Сервис чтения распарсенных данных выполненных работ
 @Service
 public class DataService {
 

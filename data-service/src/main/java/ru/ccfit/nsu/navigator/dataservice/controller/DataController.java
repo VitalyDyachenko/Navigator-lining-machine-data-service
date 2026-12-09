@@ -20,7 +20,7 @@ import java.time.LocalDate;
 // Контроллер выдачи распарсенных данных
 @RestController
 @RequestMapping("/api")
-@Tag(name = "Data", description = "Операции для получения данных работ и справочников фильтрации")
+@Tag(name = "Data", description = "Операции для получения распарсенных данных работ")
 public class DataController {
 
 	private final DataService dataService;
