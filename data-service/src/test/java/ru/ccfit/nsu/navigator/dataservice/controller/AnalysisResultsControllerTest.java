@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkEvaluationResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
+import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.service.AnalysisResultsService;
 
@@ -80,5 +81,17 @@ class AnalysisResultsControllerTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.code").value("WORK_NOT_FOUND"));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности базы данных
+	@Test
+	void getWorkEvaluation_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(service.getWorkEvaluation(1L)).thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 1L))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"));
 	}
 }

@@ -14,6 +14,7 @@ import ru.ccfit.nsu.navigator.dataservice.dto.DownloadFileResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidWorkFilesException;
+import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.service.WorkFilesService;
@@ -362,5 +363,17 @@ class WorkControllerTest {
 				.andDo(document("work-files/download-archive-not-found",
 						preprocessResponse(prettyPrint())
 				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности базы данных
+	@Test
+	void getWorkFilesInfo_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(service.getWorkFilesInfo(1L)).thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(get("/api/works/{id}", 1L))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"));
 	}
 }
