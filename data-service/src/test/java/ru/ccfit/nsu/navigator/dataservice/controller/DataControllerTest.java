@@ -1,0 +1,246 @@
+package ru.ccfit.nsu.navigator.dataservice.controller;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.restdocs.test.autoconfigure.AutoConfigureRestDocs;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
+import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
+import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
+import ru.ccfit.nsu.navigator.dataservice.service.DataService;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
+import static org.springframework.restdocs.operation.preprocess.Preprocessors.preprocessResponse;
+import static org.springframework.restdocs.operation.preprocess.Preprocessors.prettyPrint;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.responseFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static ru.ccfit.nsu.navigator.dataservice.controller.EndpointDocumentation.endpoint;
+
+@WebMvcTest(DataController.class)
+@AutoConfigureRestDocs
+@Import(TraceIdFilter.class)
+class DataControllerTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@MockitoBean
+	private DataService dataService;
+
+	// Проверка выдачи страницы таблицы работ и генерация сниппета REST Docs
+	@Test
+	void getWorks_shouldReturnWorksTable() throws Exception {
+		WorksTableResponse response = new WorksTableResponse(
+				List.of(
+						new WorkSummaryResponse(
+								1L,
+								LocalDateTime.of(2025, 1, 17, 14, 55),
+								"КВЛ-П",
+								"Новосибирск-Красноярск",
+								new BigDecimal("8.50")
+						)
+				),
+				0,
+				50,
+				1L,
+				1
+		);
+		when(dataService.getWorksTable(
+				LocalDate.of(2025, 1, 1),
+				LocalDate.of(2025, 12, 31),
+				"КВЛ-П",
+				"Новосибирск-Красноярск",
+				"desc",
+				0,
+				50
+		)).thenReturn(response);
+
+		mockMvc.perform(get("/api/works")
+						.param("from", "2025-01-01")
+						.param("to", "2025-12-31")
+						.param("machineName", "КВЛ-П")
+						.param("directionName", "Новосибирск-Красноярск")
+						.param("markSort", "desc")
+						.param("page", "0")
+						.param("size", "50"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.works[0].id").value(1))
+				.andExpect(jsonPath("$.works[0].date").value("2025-01-17T14:55:00"))
+				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
+				.andExpect(jsonPath("$.works[0].direction").value("Новосибирск-Красноярск"))
+				.andExpect(jsonPath("$.works[0].mark").value(8.50))
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(50))
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.totalPages").value(1))
+				.andDo(document("data/get-works",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						queryParameters(
+								parameterWithName("from").optional()
+										.description("Начальная дата периода (включительно, с `00:00:00`) в формате `YYYY-MM-DD`. Необязательный параметр"),
+								parameterWithName("to").optional()
+										.description("Конечная дата периода (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр"),
+								parameterWithName("machineName").optional()
+										.description("Точное название машины из `GET /api/machines`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("directionName").optional()
+										.description("Точное название участка из `GET /api/directions`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("markSort").optional()
+										.description("Сортировка по оценке (`asc` или `desc`, без учёта регистра); по умолчанию — по дате промера по убыванию"),
+								parameterWithName("page").optional()
+										.description("Номер страницы начиная с `0` (по умолчанию `0`)"),
+								parameterWithName("size").optional()
+										.description("Количество записей на странице от `1` до `200` (по умолчанию `50`)")
+						),
+						responseFields(
+								fieldWithPath("works").description("Список выполненных работ на текущей странице"),
+								fieldWithPath("works[].id").description("Уникальный ID работы"),
+								fieldWithPath("works[].date").description("Дата и время промера (`survey.survey_time`) в формате ISO-8601"),
+								fieldWithPath("works[].machine").description("Название путевой машины"),
+								fieldWithPath("works[].direction").description("Название участка (направления)"),
+								fieldWithPath("works[].mark").description("Итоговая оценка работы от 0.00 до 10.00"),
+								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
+								fieldWithPath("size").description("Размер страницы"),
+								fieldWithPath("totalElements").description("Общее количество работ, удовлетворяющих фильтру"),
+								fieldWithPath("totalPages").description("Общее количество страниц")
+						)
+				));
+	}
+
+	// Проверка возврата ошибки 400 при некорректных фильтрах или пагинации
+	@Test
+	void getWorks_whenFilterInvalid_shouldReturn400() throws Exception {
+		when(dataService.getWorksTable(
+				LocalDate.of(2025, 5, 10),
+				LocalDate.of(2025, 5, 1),
+				null,
+				null,
+				null,
+				0,
+				50
+		)).thenThrow(new InvalidFilterException("Start date 'from' must not be after end date 'to'"));
+
+		mockMvc.perform(get("/api/works")
+						.param("from", "2025-05-10")
+						.param("to", "2025-05-01"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_FILTER"))
+				.andDo(document("data/get-works-invalid-filter",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки 400 при некорректном формате даты
+	@Test
+	void getWorks_whenDateFormatInvalid_shouldReturn400() throws Exception {
+		mockMvc.perform(get("/api/works")
+						.param("from", "17.01.2025")
+						.param("to", "2025-02-01"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+				.andExpect(jsonPath("$.message").value(
+						"Invalid value '17.01.2025' for parameter 'from': expected date in format YYYY-MM-DD"
+				))
+				.andDo(document("data/get-works-invalid-date",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки 400 при нечисловом значении числового параметра запроса
+	@Test
+	void getWorks_whenPageNotInteger_shouldReturn400() throws Exception {
+		mockMvc.perform(get("/api/works")
+						.param("page", "abc"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+				.andExpect(jsonPath("$.message").value(
+						"Invalid value 'abc' for parameter 'page': expected an integer"
+				));
+	}
+
+	// Проверка выдачи списков уникальных названий машин и участков и генерация сниппетов REST Docs
+	@Test
+	void getMachinesAndDirections_shouldReturnUniqueNames() throws Exception {
+		when(dataService.getMachineNames())
+				.thenReturn(new MachinesResponse(List.of("Duomatic 09-32 CSM K", "КВЛ-П")));
+		when(dataService.getDirectionNames())
+				.thenReturn(new DirectionsResponse(List.of("Новосибирск-Красноярск")));
+
+		mockMvc.perform(get("/api/machines"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.machines[0]").value("Duomatic 09-32 CSM K"))
+				.andExpect(jsonPath("$.machines[1]").value("КВЛ-П"))
+				.andDo(document("data/get-machines",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						responseFields(
+								fieldWithPath("machines").description("Отсортированный список уникальных названий машин")
+						)
+				));
+
+		mockMvc.perform(get("/api/directions"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.directions[0]").value("Новосибирск-Красноярск"))
+				.andDo(document("data/get-directions",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						responseFields(
+								fieldWithPath("directions").description("Отсортированный список уникальных названий участков")
+						)
+				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности БД во всех эндпоинтах DataController
+	@Test
+	void endpoints_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(dataService.getWorksTable(null, null, null, null, null, 0, 50))
+				.thenThrow(ServiceUnavailableException.database());
+		when(dataService.getMachineNames()).thenThrow(ServiceUnavailableException.database());
+		when(dataService.getDirectionNames()).thenThrow(ServiceUnavailableException.database());
+
+		mockMvc.perform(get("/api/works"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andDo(document("data/get-works-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+
+		mockMvc.perform(get("/api/machines"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andDo(document("data/get-machines-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+
+		mockMvc.perform(get("/api/directions"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andDo(document("data/get-directions-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+	}
+}

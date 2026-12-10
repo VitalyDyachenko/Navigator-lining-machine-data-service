@@ -1,0 +1,176 @@
+= Документация API
+:doctype: book
+:icons: font
+:source-highlighter: highlightjs
+:toc: left
+:toclevels: 2
+
+== Формат ответа с ошибкой
+
+При возникновении ошибки все эндпоинты возвращают JSON-объект единого формата:
+
+[cols="1,1,3,2", options="header"]
+|===
+| Поле | Тип | Описание | Пример
+
+| `timestamp`
+| `String`
+| Дата и время формирования ошибки в формате ISO-8601 со смещением часового пояса.
+| `2026-11-26T21:21:46.805333500+07:00`
+
+| `status`
+| `Number`
+| Числовой HTTP-статус ответа.
+| `404`
+
+| `code`
+| `String`
+| Машиночитаемый код ошибки. Для всех описанных тут случаев ошибок он будет тем же самым, что в примере этого случая.
+| `WORK_NOT_FOUND`
+
+| `message`
+| `String`
+| Читаемое описание причины ошибки. Для всех описанных тут случаев ошибок он может отличаться от примера этого случая.
+| `Work with id 999 not found`
+
+| `path`
+| `String`
+| URI запроса, при обработке которого произошла ошибка.
+| `/api/works/999`
+
+| `traceId`
+| `String`
+| Идентификатор запроса для поиска в логах (дублируется в заголовке ответа `X-Trace-Id`). Может быть `null`.
+| `64922353-2c99-4c3e-92f3-ca22e49ae11b`
+|===
+
+== Работа с файлами работ
+
+:op-title: Загрузить файлы работы
+:op-id: work-files/upload
+:op-note: Требования к входным файлам: + \
+'surveyFile' — файл съёмки с расширением '.srv' (сигнатура 'NavSRV') + \
+'calculationFile' — файл проекта с расширением '.prm' (сигнатура 'NavPRM') + \
+'correctionFile' — файл выправки с расширением '.crm' (сигнатура 'NavCRM') + \
+Максимальный размер 1 файла: 10 МБ + \
+Максимальный суммарный размер всех файлов: 30 МБ + \
+Сервер физически не принимает файлы большего размера и сбрасывает сетевое соединение. Фронтенд обязан проверять размер до отправки запроса.
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Пустой файл в запросе
+:err-id: work-files/upload-empty-file
+include::templates/error.adoc[]
+:err-title: Неверный формат или расширение файла
+:err-id: work-files/upload-invalid-format
+include::templates/error.adoc[]
+:err-title: Несовпадающие имена файлов работы
+:err-id: work-files/upload-mismatched-filenames
+include::templates/error.adoc[]
+:err-title: Ошибка парсинга
+:err-id: work-files/upload-parser-error
+include::templates/error.adoc[]
+:err-title: Внешний сервис недоступен (PostgreSQL или RabbitMQ)
+:err-id: work-files/upload-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить информацию о файлах работы
+:op-id: work-files/get-info
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Файлы работы не найдены
+:err-id: work-files/get-info-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/get-info-service-unavailable
+include::templates/error.adoc[]
+
+:op-title: Скачать 1 файл работы
+:op-id: work-files/download-file
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Неверный тип файла
+:err-id: work-files/download-file-invalid-type
+include::templates/error.adoc[]
+:err-title: Работа не найдена
+:err-id: work-files/download-file-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/download-file-service-unavailable
+include::templates/error.adoc[]
+
+:op-title: Скачать все файлы работы (ZIP)
+:op-id: work-files/download-archive
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Работа не найдена
+:err-id: work-files/download-archive-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/download-archive-service-unavailable
+include::templates/error.adoc[]
+
+:op-title: Получить таблицу статусов файлов работ
+:op-id: work-files/get-status
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: work-files/get-status-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: work-files/get-status-invalid-param
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: work-files/get-status-service-unavailable
+include::templates/error.adoc[]
+
+== Результаты анализа работ
+
+:op-title: Получить оценку работы
+:op-id: analysis-results/get-evaluation
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: Работа не найдена
+:err-id: analysis-results/get-evaluation-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: analysis-results/get-evaluation-service-unavailable
+include::templates/error.adoc[]
+
+== Данные работ
+
+:op-title: Получить таблицу работ со статусом DONE
+:op-id: data/get-works
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: data/get-works-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: data/get-works-invalid-date
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: data/get-works-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить список названий машин
+:op-id: data/get-machines
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: База данных недоступна
+:err-id: data/get-machines-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить список названий участков
+:op-id: data/get-directions
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: База данных недоступна
+:err-id: data/get-directions-service-unavailable
+include::templates/error.adoc[]
