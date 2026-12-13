@@ -48,6 +48,10 @@ public class DataController {
 			)
 			@RequestParam(required = false) String machineName,
 			@Parameter(
+					description = "Номер машины из GET /api/machines; при отсутствии фильтр отключён"
+			)
+			@RequestParam(required = false) Long machineNumber,
+			@Parameter(
 					description = "Точное название участка из GET /api/directions; при отсутствии или пустом значении фильтр отключён"
 			)
 			@RequestParam(required = false) String directionName,
@@ -68,15 +72,15 @@ public class DataController {
 			@RequestParam(defaultValue = "50") int size
 	) {
 		return ResponseEntity.ok(
-				dataService.getWorksTable(from, to, machineName, directionName, markSort, page, size)
+				dataService.getWorksTable(from, to, machineName, machineNumber, directionName, markSort, page, size)
 		);
 	}
 
-	// Получение списка уникальных названий машин для фильтрации
-	@Operation(summary = "Получить список названий машин")
+	// Получение списка машин с названием и номером для фильтрации
+	@Operation(summary = "Получить список машин")
 	@GetMapping("/machines")
 	public ResponseEntity<MachinesResponse> getMachines() {
-		return ResponseEntity.ok(dataService.getMachineNames());
+		return ResponseEntity.ok(dataService.getMachines());
 	}
 
 	// Получение списка уникальных названий участков для фильтрации

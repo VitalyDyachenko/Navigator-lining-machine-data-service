@@ -59,6 +59,7 @@ class WorkRepositoryImplTest {
 						1L,
 						LocalDateTime.of(2025, 1, 17, 14, 55),
 						"КВЛ-П",
+						110L,
 						"Новосибирск-Красноярск",
 						new BigDecimal("8.50")
 				)
@@ -84,6 +85,7 @@ class WorkRepositoryImplTest {
 				null,
 				null,
 				null,
+				null,
 				PageRequest.of(0, 50)
 		);
 
@@ -97,6 +99,7 @@ class WorkRepositoryImplTest {
 		assertFalse(jpql.contains("s.surveyTime >= :fromInclusive"));
 		assertFalse(jpql.contains("s.surveyTime < :toExclusive"));
 		assertFalse(jpql.contains("m.name = :machineName"));
+		assertFalse(jpql.contains("m.number = :machineNumber"));
 		assertFalse(jpql.contains("d.name = :directionName"));
 		assertTrue(jpql.endsWith("ORDER BY s.surveyTime DESC, w.id DESC"));
 
@@ -117,6 +120,7 @@ class WorkRepositoryImplTest {
 				from,
 				to,
 				"КВЛ-П",
+				110L,
 				"Новосибирск-Красноярск",
 				MarkSortDirection.ASC,
 				PageRequest.of(2, 25)
@@ -132,12 +136,14 @@ class WorkRepositoryImplTest {
 		assertTrue(jpql.contains("AND s.surveyTime >= :fromInclusive"));
 		assertTrue(jpql.contains("AND s.surveyTime < :toExclusive"));
 		assertTrue(jpql.contains("AND m.name = :machineName"));
+		assertTrue(jpql.contains("AND m.number = :machineNumber"));
 		assertTrue(jpql.contains("AND d.name = :directionName"));
 		assertTrue(jpql.endsWith("ORDER BY w.mark ASC, s.surveyTime DESC, w.id DESC"));
 
 		verify(dataQuery).setParameter("fromInclusive", from);
 		verify(dataQuery).setParameter("toExclusive", to);
 		verify(dataQuery).setParameter("machineName", "КВЛ-П");
+		verify(dataQuery).setParameter("machineNumber", 110L);
 		verify(dataQuery).setParameter("directionName", "Новосибирск-Красноярск");
 		verify(dataQuery).setFirstResult(50);
 		verify(dataQuery).setMaxResults(25);
@@ -150,6 +156,7 @@ class WorkRepositoryImplTest {
 
 		Page<WorkSummaryResponse> result = repository.findDoneWorkSummaries(
 				LocalDateTime.of(2025, 1, 1, 0, 0),
+				null,
 				null,
 				null,
 				null,

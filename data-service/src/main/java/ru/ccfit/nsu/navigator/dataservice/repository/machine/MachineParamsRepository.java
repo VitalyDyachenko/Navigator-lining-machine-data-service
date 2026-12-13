@@ -5,8 +5,7 @@ import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineParams;
 
 import java.util.List;
 
-public interface MachineParamsRepository
-        extends JpaRepository<MachineParams, Long> {
+public interface MachineParamsRepository extends JpaRepository<MachineParams, Long> {
 
-    List<MachineParams> findAllByMachine_Id(Long machineId);
+    List<MachineParams> findAllByMachine_NameAndMachine_Number(String name, Long number);
 }

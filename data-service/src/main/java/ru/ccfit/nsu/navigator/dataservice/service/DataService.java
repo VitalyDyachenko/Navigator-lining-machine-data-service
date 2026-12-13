@@ -5,6 +5,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
@@ -47,12 +48,14 @@ public class DataService {
 			LocalDate from,
 			LocalDate to,
 			String machineName,
+			Long machineNumber,
 			String directionName,
 			String markSortRaw,
 			int page,
 			int size
 	) {
 		validatePeriod(from, to);
+		validateMachineNumber(machineNumber);
 		validatePagination(page, size);
 		MarkSortDirection markSort = MarkSortDirection.fromQueryParam(markSortRaw);
 		String normalizedMachineName = normalizeOptionalFilter(machineName);
@@ -67,6 +70,7 @@ public class DataService {
 						fromInclusive,
 						toExclusive,
 						normalizedMachineName,
+						machineNumber,
 						normalizedDirectionName,
 						markSort,
 						pageable
@@ -81,9 +85,9 @@ public class DataService {
 		);
 	}
 
-	// Получение списка уникальных названий машин для выпадающего фильтра
-	public MachinesResponse getMachineNames() {
-		List<String> machines = transactionExecutor.executeReadOnly(machineRepository::findDistinctNames);
+	// Получение списка уникальных машин с названием и номером
+	public MachinesResponse getMachines() {
+		List<MachineSummaryResponse> machines = transactionExecutor.executeReadOnly(machineRepository::findAllSummaries);
 		return new MachinesResponse(machines);
 	}
 
@@ -96,6 +100,12 @@ public class DataService {
 	private void validatePeriod(LocalDate from, LocalDate to) {
 		if (from != null && to != null && from.isAfter(to)) {
 			throw new InvalidFilterException("Start date 'from' must not be after end date 'to'");
+		}
+	}
+
+	private void validateMachineNumber(Long machineNumber) {
+		if (machineNumber != null && machineNumber < 0) {
+			throw new InvalidFilterException("Machine number 'machineNumber' must not be negative");
 		}
 	}
 

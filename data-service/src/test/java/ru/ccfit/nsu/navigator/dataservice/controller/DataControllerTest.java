@@ -9,6 +9,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
 import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
@@ -54,6 +55,7 @@ class DataControllerTest {
 								1L,
 								LocalDateTime.of(2025, 1, 17, 14, 55),
 								"КВЛ-П",
+								110L,
 								"Новосибирск-Красноярск",
 								new BigDecimal("8.50")
 						)
@@ -67,6 +69,7 @@ class DataControllerTest {
 				LocalDate.of(2025, 1, 1),
 				LocalDate.of(2025, 12, 31),
 				"КВЛ-П",
+				110L,
 				"Новосибирск-Красноярск",
 				"desc",
 				0,
@@ -77,6 +80,7 @@ class DataControllerTest {
 						.param("from", "2025-01-01")
 						.param("to", "2025-12-31")
 						.param("machineName", "КВЛ-П")
+						.param("machineNumber", "110")
 						.param("directionName", "Новосибирск-Красноярск")
 						.param("markSort", "desc")
 						.param("page", "0")
@@ -85,6 +89,7 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.works[0].id").value(1))
 				.andExpect(jsonPath("$.works[0].date").value("2025-01-17T14:55:00"))
 				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
+				.andExpect(jsonPath("$.works[0].machineNumber").value(110))
 				.andExpect(jsonPath("$.works[0].direction").value("Новосибирск-Красноярск"))
 				.andExpect(jsonPath("$.works[0].mark").value(8.50))
 				.andExpect(jsonPath("$.page").value(0))
@@ -101,6 +106,8 @@ class DataControllerTest {
 										.description("Конечная дата периода (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр"),
 								parameterWithName("machineName").optional()
 										.description("Точное название машины из `GET /api/machines`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("machineNumber").optional()
+										.description("Номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
 								parameterWithName("directionName").optional()
 										.description("Точное название участка из `GET /api/directions`; при отсутствии или пустом значении фильтр отключён"),
 								parameterWithName("markSort").optional()
@@ -115,6 +122,7 @@ class DataControllerTest {
 								fieldWithPath("works[].id").description("Уникальный ID работы"),
 								fieldWithPath("works[].date").description("Дата и время промера (`survey.survey_time`) в формате ISO-8601"),
 								fieldWithPath("works[].machine").description("Название путевой машины"),
+								fieldWithPath("works[].machineNumber").description("Номер путевой машины"),
 								fieldWithPath("works[].direction").description("Название участка (направления)"),
 								fieldWithPath("works[].mark").description("Итоговая оценка работы от 0.00 до 10.00"),
 								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
@@ -131,6 +139,7 @@ class DataControllerTest {
 		when(dataService.getWorksTable(
 				LocalDate.of(2025, 5, 10),
 				LocalDate.of(2025, 5, 1),
+				null,
 				null,
 				null,
 				null,
@@ -179,23 +188,30 @@ class DataControllerTest {
 				));
 	}
 
-	// Проверка выдачи списков уникальных названий машин и участков и генерация сниппетов REST Docs
+	// Проверка выдачи списков машин и участков и генерация сниппетов REST Docs
 	@Test
-	void getMachinesAndDirections_shouldReturnUniqueNames() throws Exception {
-		when(dataService.getMachineNames())
-				.thenReturn(new MachinesResponse(List.of("Duomatic 09-32 CSM K", "КВЛ-П")));
+	void getMachinesAndDirections_shouldReturnUniqueItems() throws Exception {
+		when(dataService.getMachines())
+				.thenReturn(new MachinesResponse(List.of(
+						new MachineSummaryResponse("Duomatic 09-32 CSM K", 74L),
+						new MachineSummaryResponse("КВЛ-П", 110L)
+				)));
 		when(dataService.getDirectionNames())
 				.thenReturn(new DirectionsResponse(List.of("Новосибирск-Красноярск")));
 
 		mockMvc.perform(get("/api/machines"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.machines[0]").value("Duomatic 09-32 CSM K"))
-				.andExpect(jsonPath("$.machines[1]").value("КВЛ-П"))
+				.andExpect(jsonPath("$.machines[0].name").value("Duomatic 09-32 CSM K"))
+				.andExpect(jsonPath("$.machines[0].number").value(74))
+				.andExpect(jsonPath("$.machines[1].name").value("КВЛ-П"))
+				.andExpect(jsonPath("$.machines[1].number").value(110))
 				.andDo(document("data/get-machines",
 						preprocessResponse(prettyPrint()),
 						endpoint(),
 						responseFields(
-								fieldWithPath("machines").description("Отсортированный список уникальных названий машин")
+								fieldWithPath("machines").description("Отсортированный список уникальных машин"),
+								fieldWithPath("machines[].name").description("Название путевой машины"),
+								fieldWithPath("machines[].number").description("Номер путевой машины")
 						)
 				));
 
@@ -214,9 +230,9 @@ class DataControllerTest {
 	// Проверка возврата ошибки 503 при недоступности БД во всех эндпоинтах DataController
 	@Test
 	void endpoints_whenDatabaseUnavailable_shouldReturn503() throws Exception {
-		when(dataService.getWorksTable(null, null, null, null, null, 0, 50))
+		when(dataService.getWorksTable(null, null, null, null, null, null, 0, 50))
 				.thenThrow(ServiceUnavailableException.database());
-		when(dataService.getMachineNames()).thenThrow(ServiceUnavailableException.database());
+		when(dataService.getMachines()).thenThrow(ServiceUnavailableException.database());
 		when(dataService.getDirectionNames()).thenThrow(ServiceUnavailableException.database());
 
 		mockMvc.perform(get("/api/works"))

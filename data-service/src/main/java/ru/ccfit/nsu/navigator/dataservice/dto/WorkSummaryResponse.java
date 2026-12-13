@@ -8,6 +8,7 @@ public record WorkSummaryResponse(
 		Long id,
 		LocalDateTime date,
 		String machine,
+		Long machineNumber,
 		String direction,
 		BigDecimal mark
 ) {}

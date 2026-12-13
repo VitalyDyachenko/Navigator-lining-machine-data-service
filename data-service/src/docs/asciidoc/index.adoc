@@ -156,7 +156,7 @@ include::templates/error.adoc[]
 include::templates/error.adoc[]
 
 
-:op-title: Получить список названий машин
+:op-title: Получить список машин
 :op-id: data/get-machines
 include::templates/endpoint.adoc[]
 

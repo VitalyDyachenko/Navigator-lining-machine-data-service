@@ -1,8 +1,8 @@
 CREATE TABLE works
 (
-    --TODO CHANGES BECAUSE WE NEED A PARSER FOR THAT
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    machine_id BIGINT NOT NULL REFERENCES machine (id),
+    machine_name VARCHAR(24) NOT NULL,
+    machine_number BIGINT NOT NULL,
     peregon_id BIGINT NOT NULL REFERENCES peregon (id),
     main_track_id BIGINT NOT NULL REFERENCES main_track (id),
 
@@ -12,11 +12,14 @@ CREATE TABLE works
     step_size_mm INTEGER NOT NULL,
     step_count BIGINT NOT NULL,
 
-    upload_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- В какой момент работа была загружена в бд
+    upload_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     status VARCHAR(16) NOT NULL DEFAULT 'analyzing',
     mark NUMERIC(4, 2),
     status_description TEXT,
+
+    FOREIGN KEY (machine_name, machine_number)
+        REFERENCES machine (name, number),
 
     CONSTRAINT chk_works_status
         CHECK (status IN ('analyzing', 'done', 'error')),
@@ -37,6 +40,7 @@ CREATE TABLE works
             )
 );
 CREATE INDEX idx_works_status ON works (status);
+CREATE INDEX idx_works_machine ON works (machine_name, machine_number);
 
 CREATE TABLE work_files
 (

@@ -25,6 +25,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				w.id,
 				s.surveyTime,
 				m.name,
+				m.number,
 				d.name,
 				w.mark
 			)
@@ -67,17 +68,18 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
+			Long machineNumber,
 			String directionName,
 			MarkSortDirection markSort,
 			Pageable pageable
 	) {
-		String whereClause = buildWhereClause(fromInclusive, toExclusive, machineName, directionName);
+		String whereClause = buildWhereClause(fromInclusive, toExclusive, machineName, machineNumber, directionName);
 
 		TypedQuery<Long> countQuery = entityManager.createQuery(
 				"SELECT COUNT(w.id)\n" + whereClause,
 				Long.class
 		);
-		bindParameters(countQuery, fromInclusive, toExclusive, machineName, directionName);
+		bindParameters(countQuery, fromInclusive, toExclusive, machineName, machineNumber, directionName);
 		Long totalResult = countQuery.getSingleResult();
 		long totalElements = totalResult != null ? totalResult : 0L;
 
@@ -90,7 +92,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				dataJpql,
 				WorkSummaryResponse.class
 		);
-		bindParameters(dataQuery, fromInclusive, toExclusive, machineName, directionName);
+		bindParameters(dataQuery, fromInclusive, toExclusive, machineName, machineNumber, directionName);
 		dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
 		dataQuery.setMaxResults(pageable.getPageSize());
 
@@ -139,6 +141,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
+			Long machineNumber,
 			String directionName
 	) {
 		StringBuilder jpql = new StringBuilder(BASE_FROM_WHERE);
@@ -151,6 +154,9 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		if (machineName != null) {
 			jpql.append("  AND m.name = :machineName\n");
 		}
+		if (machineNumber != null) {
+			jpql.append("  AND m.number = :machineNumber\n");
+		}
 		if (directionName != null) {
 			jpql.append("  AND d.name = :directionName\n");
 		}
@@ -162,6 +168,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
+			Long machineNumber,
 			String directionName
 	) {
 		query.setParameter("status", WorkStatus.DONE);
@@ -173,6 +180,9 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		}
 		if (machineName != null) {
 			query.setParameter("machineName", machineName);
+		}
+		if (machineNumber != null) {
+			query.setParameter("machineNumber", machineNumber);
 		}
 		if (directionName != null) {
 			query.setParameter("directionName", directionName);

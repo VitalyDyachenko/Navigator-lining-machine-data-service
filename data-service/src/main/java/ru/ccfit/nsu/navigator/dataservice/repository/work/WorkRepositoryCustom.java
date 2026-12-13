@@ -18,6 +18,7 @@ public interface WorkRepositoryCustom {
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
+			Long machineNumber,
 			String directionName,
 			MarkSortDirection markSort,
 			Pageable pageable

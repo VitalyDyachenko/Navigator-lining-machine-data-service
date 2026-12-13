@@ -4,40 +4,37 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.Machine;
+import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineId;
 
 import java.util.List;
-import java.util.Optional;
 
-public interface MachineRepository extends JpaRepository<Machine, Long> {
+public interface MachineRepository extends JpaRepository<Machine, MachineId> {
 
-    Optional<Machine> findByNumberAndNameAndTypeIdAndSingleCableCorrection(
-            Long number,
-            String name,
-            Short typeId,
-            boolean singleCableCorrection
-    );
-
+    // Конкурентно-безопасная вставка новой машины по паре имени и номера
     @Modifying
     @Query(value = """
-            INSERT INTO machine (number, name, type_id, single_cable_correction)
-            VALUES (:number, :name, :typeId, :singleCableCorrection)
-            ON CONFLICT ON CONSTRAINT uq_machine_identity
-            DO NOTHING
-            """, nativeQuery = true)
+			INSERT INTO machine (name, number, type_id, single_cable_correction)
+			VALUES (:name, :number, :typeId, :singleCableCorrection)
+			ON CONFLICT (name, number)
+			DO NOTHING
+			""", nativeQuery = true)
     int insertIfMissing(
-            @Param("number") Long number,
             @Param("name") String name,
+            @Param("number") Long number,
             @Param("typeId") Short typeId,
             @Param("singleCableCorrection") boolean singleCableCorrection
     );
 
-    // Выборка отсортированного списка уникальных названий машин
+    // Выборка отсортированного списка пар названия и номера машин
     @Query("""
-            SELECT DISTINCT m.name
-            FROM Machine m
-            WHERE m.name IS NOT NULL AND m.name <> ''
-            ORDER BY m.name
-            """)
-    List<String> findDistinctNames();
+			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse(
+				m.name,
+				m.number
+			)
+			FROM Machine m
+			ORDER BY m.name ASC, m.number ASC
+			""")
+    List<MachineSummaryResponse> findAllSummaries();
 }
