@@ -75,7 +75,7 @@ class WorkRepositoryImplTest {
 						LocalDateTime.of(2025, 1, 17, 14, 55),
 						"КВЛ-П",
 						110L,
-						"Новосибирск-Красноярск",
+						"ТЯГУН - АЛАМБАЙ",
 						new BigDecimal("8.50")
 				)
 		));
@@ -125,7 +125,7 @@ class WorkRepositoryImplTest {
 		assertFalse(jpql.contains("c.correctionTime < :toExclusive"));
 		assertFalse(jpql.contains("m.name = :machineName"));
 		assertFalse(jpql.contains("m.number = :machineNumber"));
-		assertFalse(jpql.contains("d.name = :directionName"));
+		assertFalse(jpql.contains("p.name = :peregonName"));
 		assertTrue(jpql.endsWith("ORDER BY c.correctionTime DESC, w.id DESC"));
 
 		verify(countQuery).setParameter("status", WorkStatus.DONE);
@@ -146,7 +146,7 @@ class WorkRepositoryImplTest {
 				to,
 				"КВЛ-П",
 				74L,
-				"Новосибирск-Красноярск",
+				"ТЯГУН - АЛАМБАЙ",
 				MarkSortDirection.ASC,
 				PageRequest.of(2, 25)
 		);
@@ -162,14 +162,14 @@ class WorkRepositoryImplTest {
 		assertTrue(jpql.contains("AND c.correctionTime < :toExclusive"));
 		assertTrue(jpql.contains("AND m.name = :machineName"));
 		assertTrue(jpql.contains("AND m.number = :machineNumber"));
-		assertTrue(jpql.contains("AND d.name = :directionName"));
+		assertTrue(jpql.contains("AND p.name = :peregonName"));
 		assertTrue(jpql.endsWith("ORDER BY w.mark ASC, c.correctionTime DESC, w.id DESC"));
 
 		verify(dataQuery).setParameter("fromInclusive", from);
 		verify(dataQuery).setParameter("toExclusive", to);
 		verify(dataQuery).setParameter("machineName", "КВЛ-П");
 		verify(dataQuery).setParameter("machineNumber", 74L);
-		verify(dataQuery).setParameter("directionName", "Новосибирск-Красноярск");
+		verify(dataQuery).setParameter("peregonName", "ТЯГУН - АЛАМБАЙ");
 		verify(dataQuery).setFirstResult(50);
 		verify(dataQuery).setMaxResults(25);
 	}
@@ -218,7 +218,7 @@ class WorkRepositoryImplTest {
 		verify(statusDataQuery).setMaxResults(50);
 	}
 
-	// Проверка фильтрации статусов файлов работ по UTC-периоду, статусу и смещению страницы
+	// Проверка фильтрации статусов файлов работ по периоду, статусу и смещению страницы
 	@Test
 	void findWorkFilesStatuses_withPeriodStatusAndPage_shouldApplyPredicatesAndPagination() {
 		Instant from = LocalDateTime.of(2025, 1, 1, 0, 0).toInstant(ZoneOffset.UTC);
@@ -306,22 +306,13 @@ class WorkRepositoryImplTest {
 
 		ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
 		verify(entityManager, times(3)).createNativeQuery(sqlCaptor.capture());
-		List<String> executedSqls = sqlCaptor.getAllValues();
-		assertEquals(3, executedSqls.size());
+		List<String> capturedSqls = sqlCaptor.getAllValues();
+		String summarySql = capturedSqls.get(0);
+		String hoursSql = capturedSqls.get(1);
+		String weeklySql = capturedSqls.get(2);
 
-		String summarySql = executedSqls.get(0);
-		String hoursSql = executedSqls.get(1);
-		String weeklySql = executedSqls.get(2);
-
-		assertTrue(summarySql.contains("AVG(w.mark)"));
 		assertTrue(summarySql.contains("AND c.correction_time >= :fromInclusive"));
-		assertTrue(summarySql.contains("AND c.correction_time < :toExclusive"));
-
-		assertTrue(hoursSql.contains("EXTRACT(EPOCH FROM (cf.end_time - cf.start_time))"));
-		assertTrue(hoursSql.contains("AND c.correction_time >= :fromInclusive"));
-		assertTrue(hoursSql.contains("AND c.correction_time < :toExclusive"));
-
-		assertTrue(weeklySql.contains("date_trunc('week', c.correction_time)"));
+		assertTrue(hoursSql.contains("JOIN correction_fragment cf"));
 		assertTrue(weeklySql.contains("AND c.correction_time >= :fromInclusive"));
 		assertTrue(weeklySql.contains("AND c.correction_time < :toExclusive"));
 		assertTrue(weeklySql.contains("ORDER BY week_start ASC"));

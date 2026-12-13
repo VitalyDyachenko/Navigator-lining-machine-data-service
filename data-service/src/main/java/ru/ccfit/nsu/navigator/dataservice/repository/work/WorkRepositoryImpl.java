@@ -31,7 +31,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				c.correctionTime,
 				m.name,
 				m.number,
-				d.name,
+				p.name,
 				w.mark
 			)
 			""";
@@ -41,7 +41,6 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			JOIN Correction c ON c.workId = w.id
 			JOIN w.machine m
 			JOIN w.peregon p
-			JOIN p.direction d
 			WHERE w.status = :status
 			""";
 
@@ -96,17 +95,17 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			LocalDateTime toExclusive,
 			String machineName,
 			Long machineNumber,
-			String directionName,
+			String peregonName,
 			MarkSortDirection markSort,
 			Pageable pageable
 	) {
-		String whereClause = buildWhereClause(fromInclusive, toExclusive, machineName, machineNumber, directionName);
+		String whereClause = buildWhereClause(fromInclusive, toExclusive, machineName, machineNumber, peregonName);
 
 		TypedQuery<Long> countQuery = entityManager.createQuery(
 				"SELECT COUNT(w.id)\n" + whereClause,
 				Long.class
 		);
-		bindParameters(countQuery, fromInclusive, toExclusive, machineName, machineNumber, directionName);
+		bindParameters(countQuery, fromInclusive, toExclusive, machineName, machineNumber, peregonName);
 		Long totalResult = countQuery.getSingleResult();
 		long totalElements = totalResult != null ? totalResult : 0L;
 
@@ -119,7 +118,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				dataJpql,
 				WorkSummaryResponse.class
 		);
-		bindParameters(dataQuery, fromInclusive, toExclusive, machineName, machineNumber, directionName);
+		bindParameters(dataQuery, fromInclusive, toExclusive, machineName, machineNumber, peregonName);
 		dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
 		dataQuery.setMaxResults(pageable.getPageSize());
 
@@ -221,7 +220,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			LocalDateTime toExclusive,
 			String machineName,
 			Long machineNumber,
-			String directionName
+			String peregonName
 	) {
 		StringBuilder jpql = new StringBuilder(BASE_FROM_WHERE);
 		if (fromInclusive != null) {
@@ -236,8 +235,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		if (machineNumber != null) {
 			jpql.append("  AND m.number = :machineNumber\n");
 		}
-		if (directionName != null) {
-			jpql.append("  AND d.name = :directionName\n");
+		if (peregonName != null) {
+			jpql.append("  AND p.name = :peregonName\n");
 		}
 		return jpql.toString();
 	}
@@ -248,7 +247,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			LocalDateTime toExclusive,
 			String machineName,
 			Long machineNumber,
-			String directionName
+			String peregonName
 	) {
 		query.setParameter("status", WorkStatus.DONE);
 		if (fromInclusive != null) {
@@ -263,8 +262,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		if (machineNumber != null) {
 			query.setParameter("machineNumber", machineNumber);
 		}
-		if (directionName != null) {
-			query.setParameter("directionName", directionName);
+		if (peregonName != null) {
+			query.setParameter("peregonName", peregonName);
 		}
 	}
 

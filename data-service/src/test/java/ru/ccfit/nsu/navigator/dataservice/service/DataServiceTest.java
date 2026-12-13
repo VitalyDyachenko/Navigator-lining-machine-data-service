@@ -7,20 +7,21 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineId;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineRepository;
-import ru.ccfit.nsu.navigator.dataservice.repository.railway.DirectionRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.railway.PeregonRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineWeeklyMillimeters;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
@@ -51,7 +52,7 @@ class DataServiceTest {
 	private MachineRepository machineRepository;
 
 	@Mock
-	private DirectionRepository directionRepository;
+	private PeregonRepository peregonRepository;
 
 	@Mock
 	private DatabaseTransactionExecutor transactionExecutor;
@@ -65,7 +66,7 @@ class DataServiceTest {
 		dataService = new DataService(
 				workRepository,
 				machineRepository,
-				directionRepository,
+				peregonRepository,
 				transactionExecutor
 		);
 	}
@@ -81,7 +82,7 @@ class DataServiceTest {
 						LocalDateTime.of(2025, 5, 10, 14, 30),
 						"КВЛ-П",
 						110L,
-						"Новосибирск-Красноярск",
+						"ТЯГУН - АЛАМБАЙ",
 						new BigDecimal("8.50")
 				)
 		);
@@ -91,7 +92,7 @@ class DataServiceTest {
 				LocalDateTime.of(2026, 1, 2, 0, 0),
 				"КВЛ-П",
 				110L,
-				"Новосибирск-Красноярск",
+				"ТЯГУН - АЛАМБАЙ",
 				MarkSortDirection.ASC,
 				pageable
 		)).thenReturn(new PageImpl<>(rows, pageable, 55));
@@ -101,7 +102,7 @@ class DataServiceTest {
 				to,
 				" КВЛ-П ",
 				110L,
-				" Новосибирск-Красноярск ",
+				" ТЯГУН - АЛАМБАЙ ",
 				"asc",
 				1,
 				25
@@ -303,24 +304,25 @@ class DataServiceTest {
 		verifyNoInteractions(transactionExecutor, machineRepository, workRepository);
 	}
 
-	// Проверка выдачи списков машин и участков
+	// Проверка выдачи списков машин и перегонов
 	@Test
-	void getFilterOptions_shouldReturnMachinesAndDirections() {
+	void getFilterOptions_shouldReturnMachinesAndPeregons() {
 		List<MachineSummaryResponse> machineRows = List.of(
 				new MachineSummaryResponse("Duomatic 09-32 CSM K", 44L),
 				new MachineSummaryResponse("Duomatic 09-32 CSM K", 74L),
 				new MachineSummaryResponse("КВЛ-П", 110L)
 		);
 		when(machineRepository.findAllSummaries()).thenReturn(machineRows);
-		when(directionRepository.findDistinctNames()).thenReturn(List.of("Новосибирск-Красноярск"));
+		when(peregonRepository.findDistinctNamesByWorkStatus(WorkStatus.DONE))
+				.thenReturn(List.of("ТЯГУН - АЛАМБАЙ"));
 
 		MachinesResponse machines = dataService.getMachines();
-		DirectionsResponse directions = dataService.getDirectionNames();
+		PeregonsResponse peregons = dataService.getPeregonNames();
 
 		assertEquals(machineRows, machines.machines());
-		assertEquals(List.of("Новосибирск-Красноярск"), directions.directions());
+		assertEquals(List.of("ТЯГУН - АЛАМБАЙ"), peregons.peregons());
 		verify(machineRepository).findAllSummaries();
-		verify(directionRepository).findDistinctNames();
+		verify(peregonRepository).findDistinctNamesByWorkStatus(WorkStatus.DONE);
 	}
 
 	// Проверка проброса ServiceUnavailableException при недоступности БД
@@ -337,6 +339,6 @@ class DataServiceTest {
 				() -> dataService.getMachineStatistics("Duomatic 09-32 CSM K", 44L, null, null)
 		);
 		assertThrows(ServiceUnavailableException.class, () -> dataService.getMachines());
-		assertThrows(ServiceUnavailableException.class, () -> dataService.getDirectionNames());
+		assertThrows(ServiceUnavailableException.class, () -> dataService.getPeregonNames());
 	}
 }

@@ -4,19 +4,20 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineId;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineRepository;
-import ru.ccfit.nsu.navigator.dataservice.repository.railway.DirectionRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.railway.PeregonRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 
@@ -41,18 +42,18 @@ public class DataService {
 
 	private final WorkRepository workRepository;
 	private final MachineRepository machineRepository;
-	private final DirectionRepository directionRepository;
+	private final PeregonRepository peregonRepository;
 	private final DatabaseTransactionExecutor transactionExecutor;
 
 	public DataService(
 			WorkRepository workRepository,
 			MachineRepository machineRepository,
-			DirectionRepository directionRepository,
+			PeregonRepository peregonRepository,
 			DatabaseTransactionExecutor transactionExecutor
 	) {
 		this.workRepository = workRepository;
 		this.machineRepository = machineRepository;
-		this.directionRepository = directionRepository;
+		this.peregonRepository = peregonRepository;
 		this.transactionExecutor = transactionExecutor;
 	}
 
@@ -62,7 +63,7 @@ public class DataService {
 			LocalDate to,
 			String machineName,
 			Long machineNumber,
-			String directionName,
+			String peregonName,
 			String markSortRaw,
 			int page,
 			int size
@@ -72,7 +73,7 @@ public class DataService {
 		validatePagination(page, size);
 		MarkSortDirection markSort = MarkSortDirection.fromQueryParam(markSortRaw);
 		String normalizedMachineName = normalizeOptionalFilter(machineName);
-		String normalizedDirectionName = normalizeOptionalFilter(directionName);
+		String normalizedPeregonName = normalizeOptionalFilter(peregonName);
 
 		LocalDateTime fromInclusive = from != null ? from.atStartOfDay() : null;
 		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
@@ -84,7 +85,7 @@ public class DataService {
 						toExclusive,
 						normalizedMachineName,
 						machineNumber,
-						normalizedDirectionName,
+						normalizedPeregonName,
 						markSort,
 						pageable
 				)
@@ -151,10 +152,12 @@ public class DataService {
 		return new MachinesResponse(machines);
 	}
 
-	// Получение списка уникальных названий участков для выпадающего фильтра
-	public DirectionsResponse getDirectionNames() {
-		List<String> directions = transactionExecutor.executeReadOnly(directionRepository::findDistinctNames);
-		return new DirectionsResponse(directions);
+	// Получение списка уникальных названий перегонов с выполненными работами для фильтрации
+	public PeregonsResponse getPeregonNames() {
+		List<String> peregons = transactionExecutor.executeReadOnly(
+				() -> peregonRepository.findDistinctNamesByWorkStatus(WorkStatus.DONE)
+		);
+		return new PeregonsResponse(peregons);
 	}
 
 	private BigDecimal toHours(BigDecimal totalSeconds) {
