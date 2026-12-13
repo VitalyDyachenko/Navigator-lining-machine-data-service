@@ -9,11 +9,11 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
-import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
@@ -61,7 +61,7 @@ class DataControllerTest {
 								LocalDateTime.of(2025, 1, 17, 14, 55),
 								"КВЛ-П",
 								74L,
-								"Новосибирск-Красноярск",
+								"ТЯГУН - АЛАМБАЙ",
 								new BigDecimal("8.50")
 						)
 				),
@@ -75,7 +75,7 @@ class DataControllerTest {
 				LocalDate.of(2025, 12, 31),
 				"КВЛ-П",
 				74L,
-				"Новосибирск-Красноярск",
+				"ТЯГУН - АЛАМБАЙ",
 				"desc",
 				0,
 				50
@@ -86,7 +86,7 @@ class DataControllerTest {
 						.param("to", "2025-12-31")
 						.param("machineName", "КВЛ-П")
 						.param("machineNumber", "74")
-						.param("directionName", "Новосибирск-Красноярск")
+						.param("peregonName", "ТЯГУН - АЛАМБАЙ")
 						.param("markSort", "desc")
 						.param("page", "0")
 						.param("size", "50"))
@@ -95,7 +95,7 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.works[0].date").value("2025-01-17T14:55:00"))
 				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
 				.andExpect(jsonPath("$.works[0].machineNumber").value(74))
-				.andExpect(jsonPath("$.works[0].direction").value("Новосибирск-Красноярск"))
+				.andExpect(jsonPath("$.works[0].peregon").value("ТЯГУН - АЛАМБАЙ"))
 				.andExpect(jsonPath("$.works[0].mark").value(8.50))
 				.andExpect(jsonPath("$.page").value(0))
 				.andExpect(jsonPath("$.size").value(50))
@@ -113,8 +113,8 @@ class DataControllerTest {
 										.description("Точное название машины из `GET /api/machines`; при отсутствии или пустом значении фильтр отключён"),
 								parameterWithName("machineNumber").optional()
 										.description("Бортовой номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
-								parameterWithName("directionName").optional()
-										.description("Точное название участка из `GET /api/directions`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("peregonName").optional()
+										.description("Точное название перегона из `GET /api/peregons`; при отсутствии или пустом значении фильтр отключён"),
 								parameterWithName("markSort").optional()
 										.description("Сортировка по оценке (`asc` или `desc`, без учёта регистра); по умолчанию — по дате выправки по убыванию"),
 								parameterWithName("page").optional()
@@ -128,7 +128,7 @@ class DataControllerTest {
 								fieldWithPath("works[].date").description("Дата и время выправки (`correction.correction_time`) в формате ISO-8601"),
 								fieldWithPath("works[].machine").description("Название путевой машины"),
 								fieldWithPath("works[].machineNumber").description("Бортовой номер путевой машины"),
-								fieldWithPath("works[].direction").description("Название участка (направления)"),
+								fieldWithPath("works[].peregon").description("Название перегона"),
 								fieldWithPath("works[].mark").description("Итоговая оценка работы от 0.00 до 10.00"),
 								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
 								fieldWithPath("size").description("Размер страницы"),
@@ -364,16 +364,16 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 	}
 
-	// Проверка выдачи списков машин и участков и генерация сниппетов REST Docs
+	// Проверка выдачи списков машин и перегонов и генерация сниппетов REST Docs
 	@Test
-	void getMachinesAndDirections_shouldReturnUniqueItems() throws Exception {
+	void getMachinesAndPeregons_shouldReturnUniqueItems() throws Exception {
 		when(dataService.getMachines())
 				.thenReturn(new MachinesResponse(List.of(
 						new MachineSummaryResponse("Duomatic 09-32 CSM K", 74L),
 						new MachineSummaryResponse("КВЛ-П", 110L)
 				)));
-		when(dataService.getDirectionNames())
-				.thenReturn(new DirectionsResponse(List.of("Новосибирск-Красноярск")));
+		when(dataService.getPeregonNames())
+				.thenReturn(new PeregonsResponse(List.of("ТЯГУН - АЛАМБАЙ")));
 
 		mockMvc.perform(get("/api/machines"))
 				.andExpect(status().isOk())
@@ -391,14 +391,14 @@ class DataControllerTest {
 						)
 				));
 
-		mockMvc.perform(get("/api/directions"))
+		mockMvc.perform(get("/api/peregons"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.directions[0]").value("Новосибирск-Красноярск"))
-				.andDo(document("data/get-directions",
+				.andExpect(jsonPath("$.peregons[0]").value("ТЯГУН - АЛАМБАЙ"))
+				.andDo(document("data/get-peregons",
 						preprocessResponse(prettyPrint()),
 						endpoint(),
 						responseFields(
-								fieldWithPath("directions").description("Отсортированный список уникальных названий участков")
+								fieldWithPath("peregons").description("Отсортированный список уникальных названий перегонов с выполненными работами")
 						)
 				));
 	}
@@ -411,7 +411,7 @@ class DataControllerTest {
 		when(dataService.getMachines()).thenThrow(ServiceUnavailableException.database());
 		when(dataService.getMachineStatistics("Duomatic 09-32 CSM K", 44L, null, null))
 				.thenThrow(ServiceUnavailableException.database());
-		when(dataService.getDirectionNames()).thenThrow(ServiceUnavailableException.database());
+		when(dataService.getPeregonNames()).thenThrow(ServiceUnavailableException.database());
 
 		mockMvc.perform(get("/api/works"))
 				.andExpect(status().isServiceUnavailable())
@@ -439,11 +439,11 @@ class DataControllerTest {
 						preprocessResponse(prettyPrint())
 				));
 
-		mockMvc.perform(get("/api/directions"))
+		mockMvc.perform(get("/api/peregons"))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
-				.andDo(document("data/get-directions-service-unavailable",
+				.andDo(document("data/get-peregons-service-unavailable",
 						preprocessResponse(prettyPrint())
 				));
 	}

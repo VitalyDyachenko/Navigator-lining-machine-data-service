@@ -185,11 +185,11 @@ include::templates/error.adoc[]
 include::templates/error.adoc[]
 
 
-:op-title: Получить список названий участков
-:op-id: data/get-directions
+:op-title: Получить список названий перегонов
+:op-id: data/get-peregons
 include::templates/endpoint.adoc[]
 
 ==== Ошибки
 :err-title: База данных недоступна
-:err-id: data/get-directions-service-unavailable
+:err-id: data/get-peregons-service-unavailable
 include::templates/error.adoc[]

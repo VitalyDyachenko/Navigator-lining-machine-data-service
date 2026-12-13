@@ -19,7 +19,7 @@ public interface WorkRepositoryCustom {
 			LocalDateTime toExclusive,
 			String machineName,
 			Long machineNumber,
-			String directionName,
+			String peregonName,
 			MarkSortDirection markSort,
 			Pageable pageable
 	);

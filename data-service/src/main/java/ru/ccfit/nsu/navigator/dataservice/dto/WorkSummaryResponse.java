@@ -9,6 +9,6 @@ public record WorkSummaryResponse(
 		LocalDateTime date,
 		String machine,
 		Long machineNumber,
-		String direction,
+		String peregon,
 		BigDecimal mark
 ) {}
