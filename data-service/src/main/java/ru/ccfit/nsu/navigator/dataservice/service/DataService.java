@@ -5,26 +5,39 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
+import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineId;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
+import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.railway.DirectionRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Сервис чтения распарсенных данных выполненных работ
+// Сервис чтения распарсенных данных и статистики выполненных работ
 @Service
 public class DataService {
 
 	public static final int DEFAULT_PAGE_SIZE = 50;
 	public static final int MAX_PAGE_SIZE = 200;
+
+	private static final int HOURS_SCALE = 2;
+	private static final int KILOMETERS_SCALE = 3;
+	private static final int MARK_SCALE = 2;
+	private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
+	private static final BigDecimal MILLIMETERS_PER_KILOMETER = new BigDecimal("1000000");
 
 	private final WorkRepository workRepository;
 	private final MachineRepository machineRepository;
@@ -85,6 +98,53 @@ public class DataService {
 		);
 	}
 
+	// Расчёт агрегированной и недельной статистики выполненных работ машины за период
+	public MachineStatisticsResponse getMachineStatistics(
+			String name,
+			Long number,
+			LocalDate from,
+			LocalDate to
+	) {
+		String normalizedName = normalizeRequiredMachineName(name);
+		validateRequiredMachineNumber(number);
+		validatePeriod(from, to);
+
+		LocalDateTime fromInclusive = from != null ? from.atStartOfDay() : null;
+		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
+
+		MachineStatisticsData data = transactionExecutor.executeReadOnly(() -> {
+			if (!machineRepository.existsById(new MachineId(normalizedName, number))) {
+				throw new MachineNotFoundException(normalizedName, number);
+			}
+			return workRepository.findMachineStatistics(
+					normalizedName,
+					number,
+					fromInclusive,
+					toExclusive
+			);
+		});
+
+		BigDecimal totalHours = toHours(data.totalSeconds());
+		BigDecimal totalKilometers = toKilometers(data.totalMillimeters());
+		BigDecimal averageMark = data.averageMark() != null
+				? data.averageMark().setScale(MARK_SCALE, RoundingMode.HALF_UP)
+				: null;
+		List<MachineWeeklyStatisticsResponse> weeklyKilometers = data.weeklyMillimeters().stream()
+				.map(week -> new MachineWeeklyStatisticsResponse(
+						week.weekStart(),
+						toKilometers(week.totalMillimeters())
+				))
+				.toList();
+
+		return new MachineStatisticsResponse(
+				totalHours,
+				totalKilometers,
+				data.totalWorks(),
+				averageMark,
+				weeklyKilometers
+		);
+	}
+
 	// Получение списка уникальных машин с названием и номером
 	public MachinesResponse getMachines() {
 		List<MachineSummaryResponse> machines = transactionExecutor.executeReadOnly(machineRepository::findAllSummaries);
@@ -95,6 +155,27 @@ public class DataService {
 	public DirectionsResponse getDirectionNames() {
 		List<String> directions = transactionExecutor.executeReadOnly(directionRepository::findDistinctNames);
 		return new DirectionsResponse(directions);
+	}
+
+	private BigDecimal toHours(BigDecimal totalSeconds) {
+		return totalSeconds.divide(SECONDS_PER_HOUR, HOURS_SCALE, RoundingMode.HALF_UP);
+	}
+
+	private BigDecimal toKilometers(BigDecimal totalMillimeters) {
+		return totalMillimeters.divide(MILLIMETERS_PER_KILOMETER, KILOMETERS_SCALE, RoundingMode.HALF_UP);
+	}
+
+	private String normalizeRequiredMachineName(String name) {
+		if (name == null || name.isBlank()) {
+			throw new InvalidFilterException("Machine name 'name' must not be blank");
+		}
+		return name.trim();
+	}
+
+	private void validateRequiredMachineNumber(Long number) {
+		if (number == null || number < 0) {
+			throw new InvalidFilterException("Machine number 'number' must not be negative");
+		}
 	}
 
 	private void validatePeriod(LocalDate from, LocalDate to) {

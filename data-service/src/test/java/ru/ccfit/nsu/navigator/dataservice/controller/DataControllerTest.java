@@ -5,15 +5,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.restdocs.test.autoconfigure.AutoConfigureRestDocs;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
 import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
+import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.service.DataService;
 
@@ -22,6 +26,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
 import static org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
@@ -133,7 +138,7 @@ class DataControllerTest {
 				));
 	}
 
-	// Проверка возврата ошибки 400 при некорректных фильтрах или пагинации
+	// Проверка возврата ошибки при некорректных фильтрах или пагинации
 	@Test
 	void getWorks_whenFilterInvalid_shouldReturn400() throws Exception {
 		when(dataService.getWorksTable(
@@ -158,7 +163,7 @@ class DataControllerTest {
 				));
 	}
 
-	// Проверка возврата ошибки 400 при некорректном формате даты
+	// Проверка возврата ошибки при некорректном формате даты
 	@Test
 	void getWorks_whenDateFormatInvalid_shouldReturn400() throws Exception {
 		mockMvc.perform(get("/api/works")
@@ -175,7 +180,7 @@ class DataControllerTest {
 				));
 	}
 
-	// Проверка возврата ошибки 400 при нечисловом значении числового параметра запроса
+	// Проверка возврата ошибки при нечисловом значении числового параметра запроса
 	@Test
 	void getWorks_whenPageNotInteger_shouldReturn400() throws Exception {
 		mockMvc.perform(get("/api/works")
@@ -186,6 +191,177 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.message").value(
 						"Invalid value 'abc' for parameter 'page': expected an integer"
 				));
+	}
+
+	// Проверка выдачи статистики по машине и генерация сниппета REST Docs
+	@Test
+	void getMachineStatistics_shouldReturnStatistics() throws Exception {
+		MachineStatisticsResponse response = new MachineStatisticsResponse(
+				new BigDecimal("4.45"),
+				new BigDecimal("3.787"),
+				3L,
+				new BigDecimal("8.75"),
+				List.of(
+						new MachineWeeklyStatisticsResponse(
+								LocalDate.of(2025, 9, 8),
+								new BigDecimal("3.787")
+						)
+				)
+		);
+		when(dataService.getMachineStatistics(
+				"Duomatic 09-32 CSM K",
+				44L,
+				LocalDate.of(2025, 9, 1),
+				LocalDate.of(2025, 9, 30)
+		)).thenReturn(response);
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K")
+						.param("number", "44")
+						.param("from", "2025-09-01")
+						.param("to", "2025-09-30"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalHours").value(4.45))
+				.andExpect(jsonPath("$.totalKilometers").value(3.787))
+				.andExpect(jsonPath("$.totalWorks").value(3))
+				.andExpect(jsonPath("$.averageMark").value(8.75))
+				.andExpect(jsonPath("$.weeklyKilometers[0].weekStart").value("2025-09-08"))
+				.andExpect(jsonPath("$.weeklyKilometers[0].kilometers").value(3.787))
+				.andDo(document("data/get-machine-statistics",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						queryParameters(
+								parameterWithName("name")
+										.description("Точное название машины из `GET /api/machines`. Обязательный параметр"),
+								parameterWithName("number")
+										.description("Бортовой номер машины из `GET /api/machines` (неотрицательное целое число). Обязательный параметр"),
+								parameterWithName("from").optional()
+										.description("Начальная дата периода (включительно, с `00:00:00`) в формате `YYYY-MM-DD`. Необязательный параметр"),
+								parameterWithName("to").optional()
+										.description("Конечная дата периода (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр")
+						),
+						responseFields(
+								fieldWithPath("totalHours")
+										.description("Суммарно наработано часов по фрагментам выправки выполненных работ за период (с точностью до 2 знаков)"),
+								fieldWithPath("totalKilometers")
+										.description("Суммарная длина выполненных работ за период в километрах (с точностью до 3 знаков)"),
+								fieldWithPath("totalWorks")
+										.description("Количество выполненных работ (со статусом `done`) за период"),
+								fieldWithPath("averageMark")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Средняя оценка выполненных работ от 0.00 до 10.00 (или `null`, если за период работ нет)"),
+								fieldWithPath("weeklyKilometers")
+										.description("Список календарных недель с выполненными работами, отсортированный по возрастанию даты"),
+								fieldWithPath("weeklyKilometers[].weekStart")
+										.description("Дата понедельника календарной недели в формате `YYYY-MM-DD`"),
+								fieldWithPath("weeklyKilometers[].kilometers")
+										.description("Сумма километров по работам за эту неделю, отнесённым по `correction.correction_time` (с точностью до 3 знаков)")
+						)
+				));
+	}
+
+	// Проверка ответа статистики машины при отсутствии выполненных работ в периоде
+	@Test
+	void getMachineStatistics_whenEmptyPeriod_shouldReturnZerosAndEmptyWeeks() throws Exception {
+		when(dataService.getMachineStatistics(
+				"Duomatic 09-32 CSM K",
+				74L,
+				LocalDate.of(2025, 1, 1),
+				LocalDate.of(2025, 1, 31)
+		)).thenReturn(new MachineStatisticsResponse(
+				new BigDecimal("0.00"),
+				new BigDecimal("0.000"),
+				0L,
+				null,
+				List.of()
+		));
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K")
+						.param("number", "74")
+						.param("from", "2025-01-01")
+						.param("to", "2025-01-31"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalHours").value(0.0))
+				.andExpect(jsonPath("$.totalKilometers").value(0.0))
+				.andExpect(jsonPath("$.totalWorks").value(0))
+				.andExpect(jsonPath("$.averageMark").value(nullValue()))
+				.andExpect(jsonPath("$.weeklyKilometers").isEmpty());
+	}
+
+	// Проверка возврата ошибки при отсутствии машины в базе данных
+	@Test
+	void getMachineStatistics_whenMachineNotFound_shouldReturn404() throws Exception {
+		when(dataService.getMachineStatistics("Unknown", 999L, null, null))
+				.thenThrow(new MachineNotFoundException("Unknown", 999L));
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Unknown")
+						.param("number", "999"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.code").value("MACHINE_NOT_FOUND"))
+				.andDo(document("data/get-machine-statistics-not-found",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки при некорректном фильтре статистики машины
+	@Test
+	void getMachineStatistics_whenFilterInvalid_shouldReturn400() throws Exception {
+		when(dataService.getMachineStatistics(
+				"Duomatic 09-32 CSM K",
+				44L,
+				LocalDate.of(2025, 9, 15),
+				LocalDate.of(2025, 9, 1)
+		)).thenThrow(new InvalidFilterException("Start date 'from' must not be after end date 'to'"));
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K")
+						.param("number", "44")
+						.param("from", "2025-09-15")
+						.param("to", "2025-09-01"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_FILTER"))
+				.andDo(document("data/get-machine-statistics-invalid-filter",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки при неверном формате или отсутствии обязательного параметра статистики
+	@Test
+	void getMachineStatistics_whenParamInvalidOrMissing_shouldReturn400() throws Exception {
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K")
+						.param("number", "44")
+						.param("from", "01.09.2025"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+				.andExpect(jsonPath("$.message").value(
+						"Invalid value '01.09.2025' for parameter 'from': expected date in format YYYY-MM-DD"
+				))
+				.andDo(document("data/get-machine-statistics-invalid-param",
+						preprocessResponse(prettyPrint())
+				));
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K")
+						.param("number", "abc"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+				.andExpect(jsonPath("$.message").value(
+						"Invalid value 'abc' for parameter 'number': expected an integer"
+				));
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 	}
 
 	// Проверка выдачи списков машин и участков и генерация сниппетов REST Docs
@@ -227,12 +403,14 @@ class DataControllerTest {
 				));
 	}
 
-	// Проверка возврата ошибки 503 при недоступности БД во всех эндпоинтах DataController
+	// Проверка возврата ошибки при недоступности БД во всех эндпоинтах DataController
 	@Test
 	void endpoints_whenDatabaseUnavailable_shouldReturn503() throws Exception {
 		when(dataService.getWorksTable(null, null, null, null, null, null, 0, 50))
 				.thenThrow(ServiceUnavailableException.database());
 		when(dataService.getMachines()).thenThrow(ServiceUnavailableException.database());
+		when(dataService.getMachineStatistics("Duomatic 09-32 CSM K", 44L, null, null))
+				.thenThrow(ServiceUnavailableException.database());
 		when(dataService.getDirectionNames()).thenThrow(ServiceUnavailableException.database());
 
 		mockMvc.perform(get("/api/works"))
@@ -248,6 +426,16 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
 				.andDo(document("data/get-machines-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+
+		mockMvc.perform(get("/api/machines/statistics")
+						.param("name", "Duomatic 09-32 CSM K")
+						.param("number", "44"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andDo(document("data/get-machine-statistics-service-unavailable",
 						preprocessResponse(prettyPrint())
 				));
 

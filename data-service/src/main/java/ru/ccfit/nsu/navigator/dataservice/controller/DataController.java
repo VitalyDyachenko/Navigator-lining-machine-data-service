@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.service.DataService;
@@ -81,6 +82,36 @@ public class DataController {
 	@GetMapping("/machines")
 	public ResponseEntity<MachinesResponse> getMachines() {
 		return ResponseEntity.ok(dataService.getMachines());
+	}
+
+	// Получение агрегированной и недельной статистики выполненных работ по машине за период
+	@Operation(summary = "Получить статистику по машине")
+	@GetMapping("/machines/statistics")
+	public ResponseEntity<MachineStatisticsResponse> getMachineStatistics(
+			@Parameter(
+					description = "Точное название машины из GET /api/machines",
+					required = true,
+					example = "Duomatic 09-32 CSM K"
+			)
+			@RequestParam String name,
+			@Parameter(
+					description = "Бортовой номер машины из GET /api/machines (неотрицательное целое число)",
+					required = true,
+					example = "44"
+			)
+			@RequestParam Long number,
+			@Parameter(
+					description = "Начальная дата периода (включительно, с 00:00:00) в формате YYYY-MM-DD; при отсутствии ограничение снизу не применяется",
+					example = "2025-01-01"
+			)
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@Parameter(
+					description = "Конечная дата периода (включительно, до конца дня) в формате YYYY-MM-DD; не раньше from; при отсутствии ограничение сверху не применяется",
+					example = "2025-12-31"
+			)
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
+	) {
+		return ResponseEntity.ok(dataService.getMachineStatistics(name, number, from, to));
 	}
 
 	// Получение списка уникальных названий участков для фильтрации
