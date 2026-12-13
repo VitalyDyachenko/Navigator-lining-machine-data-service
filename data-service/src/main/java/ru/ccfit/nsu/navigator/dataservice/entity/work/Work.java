@@ -32,8 +32,11 @@ public class Work {
     @Column(name = "step_count")
     private Long stepCount;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "machine_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumns({
+            @JoinColumn(name = "machine_name", referencedColumnName = "name", nullable = false),
+            @JoinColumn(name = "machine_number", referencedColumnName = "number", nullable = false)
+    })
     private Machine machine;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

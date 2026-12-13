@@ -4,7 +4,7 @@ CREATE TABLE calculation
     work_id BIGINT PRIMARY KEY REFERENCES works (id),
 
     version SMALLINT NOT NULL,
-    calculation_time TIMESTAMP,
+    calculation_time TIMESTAMP NOT NULL,
     computer_name VARCHAR(24),
 
     channel_mask INTEGER NOT NULL,
@@ -164,7 +164,7 @@ CREATE TABLE calculation_otvod
     delta_profile_left_tenth_mm  SMALLINT NOT NULL,
     delta_profile_right_tenth_mm SMALLINT NOT NULL,
 
-    creation_time                TIMESTAMP,
+    creation_time                TIMESTAMP NOT NULL,
 
     CONSTRAINT chk_otvod_points_arrays
         CHECK (

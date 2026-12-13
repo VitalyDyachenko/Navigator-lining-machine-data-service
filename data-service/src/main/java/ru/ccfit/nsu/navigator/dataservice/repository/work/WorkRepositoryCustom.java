@@ -10,7 +10,7 @@ import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
-// Пользовательский контракт выборки строк таблиц работ с динамической фильтрацией, сортировкой и пагинацией
+// Пользовательский контракт выборки строк таблиц и статистики работ
 public interface WorkRepositoryCustom {
 
 	// Поиск страницы выполненных работ с опциональными границами периода, фильтрами и сортировкой по оценке
@@ -18,6 +18,7 @@ public interface WorkRepositoryCustom {
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
+			Long machineNumber,
 			String directionName,
 			MarkSortDirection markSort,
 			Pageable pageable
@@ -29,5 +30,13 @@ public interface WorkRepositoryCustom {
 			Instant toExclusive,
 			WorkStatus status,
 			Pageable pageable
+	);
+
+	// Выборка агрегированной статистики и недельной разбивки для выполненных работ машины
+	MachineStatisticsData findMachineStatistics(
+			String machineName,
+			Long machineNumber,
+			LocalDateTime fromInclusive,
+			LocalDateTime toExclusive
 	);
 }

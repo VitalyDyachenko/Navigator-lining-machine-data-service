@@ -1,6 +1,7 @@
 package ru.ccfit.nsu.navigator.dataservice.repository.work;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,18 +17,23 @@ import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +51,15 @@ class WorkRepositoryImplTest {
 	@Mock
 	private TypedQuery<WorkFilesStatusResponse> statusDataQuery;
 
+	@Mock
+	private Query summaryStatsQuery;
+
+	@Mock
+	private Query hoursStatsQuery;
+
+	@Mock
+	private Query weeklyStatsQuery;
+
 	private WorkRepositoryImpl repository;
 
 	@BeforeEach
@@ -59,6 +74,7 @@ class WorkRepositoryImplTest {
 						1L,
 						LocalDateTime.of(2025, 1, 17, 14, 55),
 						"КВЛ-П",
+						110L,
 						"Новосибирск-Красноярск",
 						new BigDecimal("8.50")
 				)
@@ -73,12 +89,23 @@ class WorkRepositoryImplTest {
 						new BigDecimal("8.50")
 				)
 		));
+
+		lenient().when(entityManager.createNativeQuery(
+				argThat(sql -> sql != null && sql.contains("AVG(w.mark)"))
+		)).thenReturn(summaryStatsQuery);
+		lenient().when(entityManager.createNativeQuery(
+				argThat(sql -> sql != null && sql.contains("EXTRACT(EPOCH"))
+		)).thenReturn(hoursStatsQuery);
+		lenient().when(entityManager.createNativeQuery(
+				argThat(sql -> sql != null && sql.contains("date_trunc('week'"))
+		)).thenReturn(weeklyStatsQuery);
 	}
 
 	// Проверка построения запроса без дат, опциональных фильтров и сортировки по оценке
 	@Test
 	void findDoneWorkSummaries_withoutDatesFiltersAndSort_shouldOmitOptionalPredicatesAndPaginate() {
 		Page<WorkSummaryResponse> result = repository.findDoneWorkSummaries(
+				null,
 				null,
 				null,
 				null,
@@ -94,11 +121,12 @@ class WorkRepositoryImplTest {
 		verify(entityManager).createQuery(jpqlCaptor.capture(), eq(WorkSummaryResponse.class));
 		String jpql = jpqlCaptor.getValue();
 
-		assertFalse(jpql.contains("s.surveyTime >= :fromInclusive"));
-		assertFalse(jpql.contains("s.surveyTime < :toExclusive"));
+		assertFalse(jpql.contains("c.correctionTime >= :fromInclusive"));
+		assertFalse(jpql.contains("c.correctionTime < :toExclusive"));
 		assertFalse(jpql.contains("m.name = :machineName"));
+		assertFalse(jpql.contains("m.number = :machineNumber"));
 		assertFalse(jpql.contains("d.name = :directionName"));
-		assertTrue(jpql.endsWith("ORDER BY s.surveyTime DESC, w.id DESC"));
+		assertTrue(jpql.endsWith("ORDER BY c.correctionTime DESC, w.id DESC"));
 
 		verify(countQuery).setParameter("status", WorkStatus.DONE);
 		verify(dataQuery).setParameter("status", WorkStatus.DONE);
@@ -117,6 +145,7 @@ class WorkRepositoryImplTest {
 				from,
 				to,
 				"КВЛ-П",
+				74L,
 				"Новосибирск-Красноярск",
 				MarkSortDirection.ASC,
 				PageRequest.of(2, 25)
@@ -129,15 +158,17 @@ class WorkRepositoryImplTest {
 		verify(entityManager).createQuery(jpqlCaptor.capture(), eq(WorkSummaryResponse.class));
 		String jpql = jpqlCaptor.getValue();
 
-		assertTrue(jpql.contains("AND s.surveyTime >= :fromInclusive"));
-		assertTrue(jpql.contains("AND s.surveyTime < :toExclusive"));
+		assertTrue(jpql.contains("AND c.correctionTime >= :fromInclusive"));
+		assertTrue(jpql.contains("AND c.correctionTime < :toExclusive"));
 		assertTrue(jpql.contains("AND m.name = :machineName"));
+		assertTrue(jpql.contains("AND m.number = :machineNumber"));
 		assertTrue(jpql.contains("AND d.name = :directionName"));
-		assertTrue(jpql.endsWith("ORDER BY w.mark ASC, s.surveyTime DESC, w.id DESC"));
+		assertTrue(jpql.endsWith("ORDER BY w.mark ASC, c.correctionTime DESC, w.id DESC"));
 
 		verify(dataQuery).setParameter("fromInclusive", from);
 		verify(dataQuery).setParameter("toExclusive", to);
 		verify(dataQuery).setParameter("machineName", "КВЛ-П");
+		verify(dataQuery).setParameter("machineNumber", 74L);
 		verify(dataQuery).setParameter("directionName", "Новосибирск-Красноярск");
 		verify(dataQuery).setFirstResult(50);
 		verify(dataQuery).setMaxResults(25);
@@ -150,6 +181,7 @@ class WorkRepositoryImplTest {
 
 		Page<WorkSummaryResponse> result = repository.findDoneWorkSummaries(
 				LocalDateTime.of(2025, 1, 1, 0, 0),
+				null,
 				null,
 				null,
 				null,
@@ -234,5 +266,103 @@ class WorkRepositoryImplTest {
 		assertTrue(result.isEmpty());
 		assertEquals(10L, result.getTotalElements());
 		verify(entityManager, never()).createQuery(anyString(), eq(WorkFilesStatusResponse.class));
+	}
+
+	// Проверка выборки агрегатов и недельных строк статистики машины с фильтром по датам
+	@Test
+	void findMachineStatistics_withPeriod_shouldBindFiltersAndMapWeeklyRows() {
+		LocalDateTime from = LocalDateTime.of(2025, 9, 1, 0, 0);
+		LocalDateTime to = LocalDateTime.of(2025, 10, 1, 0, 0);
+
+		lenient().when(summaryStatsQuery.getSingleResult()).thenReturn(new Object[]{
+				3L,
+				new BigDecimal("3786875"),
+				new BigDecimal("8.755")
+		});
+		lenient().when(hoursStatsQuery.getSingleResult()).thenReturn(new BigDecimal("13020"));
+		lenient().when(weeklyStatsQuery.getResultList()).thenReturn(List.of(
+				new Object[]{Date.valueOf(LocalDate.of(2025, 9, 8)), new BigDecimal("2670625")},
+				new Object[]{LocalDate.of(2025, 9, 15), new BigDecimal("1116250")}
+		));
+
+		MachineStatisticsData result = repository.findMachineStatistics(
+				"Duomatic 09-32 CSM K",
+				44L,
+				from,
+				to
+		);
+
+		assertEquals(3L, result.totalWorks());
+		assertEquals(new BigDecimal("13020"), result.totalSeconds());
+		assertEquals(new BigDecimal("3786875"), result.totalMillimeters());
+		assertEquals(new BigDecimal("8.755"), result.averageMark());
+		assertEquals(
+				List.of(
+						new MachineWeeklyMillimeters(LocalDate.of(2025, 9, 8), new BigDecimal("2670625")),
+						new MachineWeeklyMillimeters(LocalDate.of(2025, 9, 15), new BigDecimal("1116250"))
+				),
+				result.weeklyMillimeters()
+		);
+
+		ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+		verify(entityManager, times(3)).createNativeQuery(sqlCaptor.capture());
+		List<String> executedSqls = sqlCaptor.getAllValues();
+		assertEquals(3, executedSqls.size());
+
+		String summarySql = executedSqls.get(0);
+		String hoursSql = executedSqls.get(1);
+		String weeklySql = executedSqls.get(2);
+
+		assertTrue(summarySql.contains("AVG(w.mark)"));
+		assertTrue(summarySql.contains("AND c.correction_time >= :fromInclusive"));
+		assertTrue(summarySql.contains("AND c.correction_time < :toExclusive"));
+
+		assertTrue(hoursSql.contains("EXTRACT(EPOCH FROM (cf.end_time - cf.start_time))"));
+		assertTrue(hoursSql.contains("AND c.correction_time >= :fromInclusive"));
+		assertTrue(hoursSql.contains("AND c.correction_time < :toExclusive"));
+
+		assertTrue(weeklySql.contains("date_trunc('week', c.correction_time)"));
+		assertTrue(weeklySql.contains("AND c.correction_time >= :fromInclusive"));
+		assertTrue(weeklySql.contains("AND c.correction_time < :toExclusive"));
+		assertTrue(weeklySql.contains("ORDER BY week_start ASC"));
+
+		verify(summaryStatsQuery).setParameter("status", "done");
+		verify(summaryStatsQuery).setParameter("machineName", "Duomatic 09-32 CSM K");
+		verify(summaryStatsQuery).setParameter("machineNumber", 44L);
+		verify(summaryStatsQuery).setParameter("fromInclusive", from);
+		verify(summaryStatsQuery).setParameter("toExclusive", to);
+		verify(hoursStatsQuery).setParameter("status", "done");
+		verify(weeklyStatsQuery).setParameter("status", "done");
+	}
+
+	// Проверка пропуска запросов часов и недель при отсутствии выполненных работ в периоде
+	@Test
+	void findMachineStatistics_whenNoDoneWorksAndNoDates_shouldSkipHoursAndWeeklyQueries() {
+		lenient().when(summaryStatsQuery.getSingleResult()).thenReturn(new Object[]{
+				0L,
+				BigDecimal.ZERO,
+				null
+		});
+
+		MachineStatisticsData result = repository.findMachineStatistics(
+				"Duomatic 09-32 CSM K",
+				44L,
+				null,
+				null
+		);
+
+		assertEquals(0L, result.totalWorks());
+		assertEquals(BigDecimal.ZERO, result.totalSeconds());
+		assertEquals(BigDecimal.ZERO, result.totalMillimeters());
+		assertNull(result.averageMark());
+		assertEquals(List.of(), result.weeklyMillimeters());
+
+		ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+		verify(entityManager).createNativeQuery(sqlCaptor.capture());
+		String summarySql = sqlCaptor.getValue();
+		assertFalse(summarySql.contains("c.correction_time >= :fromInclusive"));
+		assertFalse(summarySql.contains("c.correction_time < :toExclusive"));
+		verify(hoursStatsQuery, never()).getSingleResult();
+		verify(weeklyStatsQuery, never()).getResultList();
 	}
 }

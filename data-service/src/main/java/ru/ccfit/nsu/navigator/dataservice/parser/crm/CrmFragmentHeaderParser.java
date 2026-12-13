@@ -32,6 +32,7 @@ public class CrmFragmentHeaderParser {
 	private static final int BASE_CALIBRATION_YEAR = 2000;
 
 	// Разбор таблицы описателей фрагментов выправки
+// Разбор таблицы описателей фрагментов выправки
 	public List<CrmFragmentHeader> parseAll(BinaryReader reader, CrmHeader header) {
 		int fragmentCount = header.fragmentCount();
 		boolean layoutV6 = header.version() >= CrmHeaderParser.VERSION_LAYOUT_V6;
@@ -49,6 +50,7 @@ public class CrmFragmentHeaderParser {
 
 		for (int i = 0; i < fragmentCount; i++) {
 			fragments.add(parseSingle(
+					i,
 					reader,
 					layoutV6,
 					descriptorSize,
@@ -64,6 +66,7 @@ public class CrmFragmentHeaderParser {
 	}
 
 	private CrmFragmentHeader parseSingle(
+			int fragmentIndex,
 			BinaryReader reader,
 			boolean layoutV6,
 			int expectedSize,
@@ -76,12 +79,18 @@ public class CrmFragmentHeaderParser {
 		int startOffset = reader.position();
 
 		MachineData machine = machineParser.parse(reader);
-		LocalDateTime startTime = timeParser.parseOptional(reader);
+		LocalDateTime startTime = timeParser.parse(reader, "CRM fragment[" + fragmentIndex + "] startTime");
 
-		// Чтение сырого значения времени финиша без немедленного отказа при ошибке календаря
+		// Чтение сырого значения времени финиша с запретом нулевой даты и сохранением пересчёта DBN при битом годе
+		int endTimeOffset = reader.position();
 		long rawEndTime = reader.readUnsignedInt();
-		LocalDateTime endTime = (rawEndTime == 0L) ? null : timeParser.tryDecode(rawEndTime);
-		boolean brokenEndTime = rawEndTime != 0L && endTime == null;
+		if (rawEndTime == 0L) {
+			throw reader.fail(
+					"Missing CRM fragment[" + fragmentIndex + "] endTime at offset " + endTimeOffset
+			);
+		}
+		LocalDateTime endTime = timeParser.tryDecode(rawEndTime);
+		boolean brokenEndTime = endTime == null;
 
 		PicketPosition startPicket = layoutV6 ? picketParser.parse(reader) : parseLegacyPicket(reader);
 		PicketPosition endPicket = layoutV6 ? picketParser.parse(reader) : parseLegacyPicket(reader);
@@ -97,8 +106,16 @@ public class CrmFragmentHeaderParser {
 		}
 
 		// Пересчёт повреждённого времени финиша по длине фрагмента
-		if (startTime != null && shouldRecalculateEndTime(startTime, endTime, brokenEndTime)) {
+		if (shouldRecalculateEndTime(startTime, endTime, brokenEndTime)) {
 			endTime = startTime.plusSeconds((long) (endPosStepTenths - startPosStepTenths) / 3L);
+		}
+
+		// Проверка хронологического порядка времени старта и финиша фрагмента
+		if (startTime.isAfter(endTime)) {
+			throw new CrmParsingException(
+					"Fragment startTime must not be after endTime in CRM fragment[" + fragmentIndex
+							+ "]: " + startTime + " > " + endTime
+			);
 		}
 
 		CrmFragmentFlags flags = parseFlags(
@@ -215,7 +232,6 @@ public class CrmFragmentHeaderParser {
 				reservedTail
 		);
 	}
-
 	private boolean shouldRecalculateEndTime(
 			LocalDateTime startTime,
 			LocalDateTime endTime,

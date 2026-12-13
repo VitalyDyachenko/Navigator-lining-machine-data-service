@@ -140,6 +140,9 @@ public class CalculationPersistenceService {
 	}
 
 	private void saveCalculation(Long workId, MachineParams params, PrmHeader header) {
+		if (header.calculationTime() == null) {
+			throw new PrmParsingException("Missing PRM calculationTime");
+		}
 		TrackData track = header.track();
 		Calculation entity = new Calculation(
 				workId,
@@ -262,8 +265,12 @@ public class CalculationPersistenceService {
 		List<CalculationOtvod> otvods = new ArrayList<>(source.size());
 
 		for (int i = 0; i < source.size(); i++) {
+
 			PrmOtvod item = source.get(i);
 
+			if (item.creationTime() == null) {
+				throw new PrmParsingException("Missing PRM otvod[" + i + "] creationTime");
+			}
 			if (item.mode() < 0 || item.mode() > MAX_OTVOD_MODE_ID) {
 				throw new PrmParsingException("Unsupported otvod mode: " + item.mode());
 			}

@@ -156,13 +156,32 @@ include::templates/error.adoc[]
 include::templates/error.adoc[]
 
 
-:op-title: Получить список названий машин
+:op-title: Получить список машин
 :op-id: data/get-machines
 include::templates/endpoint.adoc[]
 
 ==== Ошибки
 :err-title: База данных недоступна
 :err-id: data/get-machines-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить статистику по машине
+:op-id: data/get-machine-statistics
+include::templates/endpoint.adoc[]
+
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или идентификации машины
+:err-id: data/get-machine-statistics-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат или отсутствие обязательного параметра запроса
+:err-id: data/get-machine-statistics-invalid-param
+include::templates/error.adoc[]
+:err-title: Машина не найдена
+:err-id: data/get-machine-statistics-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: data/get-machine-statistics-service-unavailable
 include::templates/error.adoc[]
 
 

@@ -4,7 +4,7 @@ CREATE TABLE correction
     work_id BIGINT PRIMARY KEY REFERENCES works (id),
 
     version SMALLINT NOT NULL,
-    correction_time TIMESTAMP,
+    correction_time TIMESTAMP NOT NULL,
 
     channel_mask INTEGER NOT NULL,
 
@@ -30,7 +30,7 @@ CREATE TABLE correction
     CONSTRAINT chk_correction_intertrack_space
         CHECK (intertrack_space BETWEEN 0 AND 3)
 );
-
+CREATE INDEX idx_correction_time_work_id ON correction (correction_time DESC, work_id DESC);
 
 
 CREATE TABLE track_element_type
@@ -57,8 +57,8 @@ CREATE TABLE correction_fragment
 
     machine_params_id BIGINT NOT NULL REFERENCES machine_params (id),
 
-    start_time TIMESTAMP,
-    end_time TIMESTAMP,
+    start_time TIMESTAMP NOT NULL,
+    end_time TIMESTAMP NOT NULL,
 
     start_km SMALLINT,
     start_picket SMALLINT,
@@ -98,6 +98,9 @@ CREATE TABLE correction_fragment
     remark_mask INTEGER,
     start_element_type_id SMALLINT REFERENCES track_element_type (id),
     end_element_type_id SMALLINT REFERENCES track_element_type (id),
+
+    CONSTRAINT chk_fragment_time_order
+        CHECK (start_time <= end_time),
 
     CONSTRAINT uq_correction_fragment_index
         UNIQUE (work_id, fragment_index),

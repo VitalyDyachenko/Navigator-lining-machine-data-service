@@ -42,8 +42,7 @@ public class PrmHeaderParser {
 		}
 
 		TimeParser timeParser = new TimeParser();
-		LocalDateTime calculationTime = timeParser.parseOptional(reader);
-		MachineData machine = new MachineParser().parse(reader);
+		LocalDateTime calculationTime = timeParser.parse(reader, "PRM calculationTime");		MachineData machine = new MachineParser().parse(reader);
 		PrmExtraExit extraExit = parseExtraExit(reader);
 
 		int rawFlags = reader.readUnsignedShort();
