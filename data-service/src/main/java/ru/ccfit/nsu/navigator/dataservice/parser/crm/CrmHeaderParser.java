@@ -36,8 +36,7 @@ public class CrmHeaderParser {
 			);
 		}
 
-		LocalDateTime correctionTime = new TimeParser().parseOptional(reader);
-		MachineData machine = new MachineParser().parse(reader);
+		LocalDateTime correctionTime = new TimeParser().parse(reader, "CRM correctionTime");		MachineData machine = new MachineParser().parse(reader);
 		SurveyFlags flags = new SurveyFlagsParser().parse(reader);
 
 		int channelMask = reader.readUnsignedShort();

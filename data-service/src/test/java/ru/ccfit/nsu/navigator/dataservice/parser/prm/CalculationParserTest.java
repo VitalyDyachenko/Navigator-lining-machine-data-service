@@ -129,6 +129,42 @@ class CalculationParserTest {
 		assertEquals(55.1, calc.geoCoordinates().get(1).latitude());
 	}
 
+	@Test
+	void shouldRejectMissingCalculationTime() throws Exception {
+		byte[] missingTime = loadResource("/prm/prm.prm");
+		for (int i = 8; i < 12; i++) {
+			missingTime[i] = 0;
+		}
+
+		PrmParsingException exception = assertThrows(
+				PrmParsingException.class,
+				() -> new CalculationParser().parse(missingTime)
+		);
+		assertTrue(exception.getMessage().contains("PRM calculationTime"));
+	}
+
+	@Test
+	void shouldRejectMissingOtvodCreationTime() {
+		int totalSize = 0x300 + 150;
+		ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
+		buf.put("NavPRM".getBytes(StandardCharsets.US_ASCII));
+		buf.putShort((short) 0x0605);
+		buf.putInt(packTime(2025, 5, 10, 12, 30));
+
+		// Смещение к SizeSTEP, CntSTEP, CntOTVOD для раскладки 06xx
+		buf.position(89);
+		buf.putShort((short) 625);
+		buf.putInt(0);
+		buf.putShort((short) 1);
+
+		// Нулевое время создания отвода по смещению 146 внутри tsOTVOD
+		PrmParsingException exception = assertThrows(
+				PrmParsingException.class,
+				() -> new CalculationParser().parse(buf.array())
+		);
+		assertTrue(exception.getMessage().contains("otvod[0] creationTime"));
+	}
+
 	private int packTime(int year, int month, int day, int hours, int minutes) {
 		return (year & 0xFFF)
 				| ((month & 0xF) << 12)

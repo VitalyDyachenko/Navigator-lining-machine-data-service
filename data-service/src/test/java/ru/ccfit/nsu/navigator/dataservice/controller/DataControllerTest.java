@@ -55,7 +55,7 @@ class DataControllerTest {
 								1L,
 								LocalDateTime.of(2025, 1, 17, 14, 55),
 								"КВЛ-П",
-								110L,
+								74L,
 								"Новосибирск-Красноярск",
 								new BigDecimal("8.50")
 						)
@@ -69,7 +69,7 @@ class DataControllerTest {
 				LocalDate.of(2025, 1, 1),
 				LocalDate.of(2025, 12, 31),
 				"КВЛ-П",
-				110L,
+				74L,
 				"Новосибирск-Красноярск",
 				"desc",
 				0,
@@ -80,7 +80,7 @@ class DataControllerTest {
 						.param("from", "2025-01-01")
 						.param("to", "2025-12-31")
 						.param("machineName", "КВЛ-П")
-						.param("machineNumber", "110")
+						.param("machineNumber", "74")
 						.param("directionName", "Новосибирск-Красноярск")
 						.param("markSort", "desc")
 						.param("page", "0")
@@ -89,7 +89,7 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.works[0].id").value(1))
 				.andExpect(jsonPath("$.works[0].date").value("2025-01-17T14:55:00"))
 				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
-				.andExpect(jsonPath("$.works[0].machineNumber").value(110))
+				.andExpect(jsonPath("$.works[0].machineNumber").value(74))
 				.andExpect(jsonPath("$.works[0].direction").value("Новосибирск-Красноярск"))
 				.andExpect(jsonPath("$.works[0].mark").value(8.50))
 				.andExpect(jsonPath("$.page").value(0))
@@ -107,11 +107,11 @@ class DataControllerTest {
 								parameterWithName("machineName").optional()
 										.description("Точное название машины из `GET /api/machines`; при отсутствии или пустом значении фильтр отключён"),
 								parameterWithName("machineNumber").optional()
-										.description("Номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
+										.description("Бортовой номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
 								parameterWithName("directionName").optional()
 										.description("Точное название участка из `GET /api/directions`; при отсутствии или пустом значении фильтр отключён"),
 								parameterWithName("markSort").optional()
-										.description("Сортировка по оценке (`asc` или `desc`, без учёта регистра); по умолчанию — по дате промера по убыванию"),
+										.description("Сортировка по оценке (`asc` или `desc`, без учёта регистра); по умолчанию — по дате выправки по убыванию"),
 								parameterWithName("page").optional()
 										.description("Номер страницы начиная с `0` (по умолчанию `0`)"),
 								parameterWithName("size").optional()
@@ -120,9 +120,9 @@ class DataControllerTest {
 						responseFields(
 								fieldWithPath("works").description("Список выполненных работ на текущей странице"),
 								fieldWithPath("works[].id").description("Уникальный ID работы"),
-								fieldWithPath("works[].date").description("Дата и время промера (`survey.survey_time`) в формате ISO-8601"),
+								fieldWithPath("works[].date").description("Дата и время выправки (`correction.correction_time`) в формате ISO-8601"),
 								fieldWithPath("works[].machine").description("Название путевой машины"),
-								fieldWithPath("works[].machineNumber").description("Номер путевой машины"),
+								fieldWithPath("works[].machineNumber").description("Бортовой номер путевой машины"),
 								fieldWithPath("works[].direction").description("Название участка (направления)"),
 								fieldWithPath("works[].mark").description("Итоговая оценка работы от 0.00 до 10.00"),
 								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),

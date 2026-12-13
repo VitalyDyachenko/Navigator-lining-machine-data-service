@@ -17,7 +17,7 @@ public class Survey {
     @Column(name = "version", nullable = false)
     private short version;
 
-    @Column(name = "survey_time")
+    @Column(name = "survey_time", nullable = false)
     private LocalDateTime surveyTime;
 
     @Column(name = "channel_mask", nullable = false)

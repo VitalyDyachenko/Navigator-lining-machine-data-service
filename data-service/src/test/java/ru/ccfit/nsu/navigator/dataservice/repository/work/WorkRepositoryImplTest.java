@@ -96,12 +96,12 @@ class WorkRepositoryImplTest {
 		verify(entityManager).createQuery(jpqlCaptor.capture(), eq(WorkSummaryResponse.class));
 		String jpql = jpqlCaptor.getValue();
 
-		assertFalse(jpql.contains("s.surveyTime >= :fromInclusive"));
-		assertFalse(jpql.contains("s.surveyTime < :toExclusive"));
+		assertFalse(jpql.contains("c.correctionTime >= :fromInclusive"));
+		assertFalse(jpql.contains("c.correctionTime < :toExclusive"));
 		assertFalse(jpql.contains("m.name = :machineName"));
 		assertFalse(jpql.contains("m.number = :machineNumber"));
 		assertFalse(jpql.contains("d.name = :directionName"));
-		assertTrue(jpql.endsWith("ORDER BY s.surveyTime DESC, w.id DESC"));
+		assertTrue(jpql.endsWith("ORDER BY c.correctionTime DESC, w.id DESC"));
 
 		verify(countQuery).setParameter("status", WorkStatus.DONE);
 		verify(dataQuery).setParameter("status", WorkStatus.DONE);
@@ -120,7 +120,7 @@ class WorkRepositoryImplTest {
 				from,
 				to,
 				"КВЛ-П",
-				110L,
+				74L,
 				"Новосибирск-Красноярск",
 				MarkSortDirection.ASC,
 				PageRequest.of(2, 25)
@@ -133,17 +133,17 @@ class WorkRepositoryImplTest {
 		verify(entityManager).createQuery(jpqlCaptor.capture(), eq(WorkSummaryResponse.class));
 		String jpql = jpqlCaptor.getValue();
 
-		assertTrue(jpql.contains("AND s.surveyTime >= :fromInclusive"));
-		assertTrue(jpql.contains("AND s.surveyTime < :toExclusive"));
+		assertTrue(jpql.contains("AND c.correctionTime >= :fromInclusive"));
+		assertTrue(jpql.contains("AND c.correctionTime < :toExclusive"));
 		assertTrue(jpql.contains("AND m.name = :machineName"));
 		assertTrue(jpql.contains("AND m.number = :machineNumber"));
 		assertTrue(jpql.contains("AND d.name = :directionName"));
-		assertTrue(jpql.endsWith("ORDER BY w.mark ASC, s.surveyTime DESC, w.id DESC"));
+		assertTrue(jpql.endsWith("ORDER BY w.mark ASC, c.correctionTime DESC, w.id DESC"));
 
 		verify(dataQuery).setParameter("fromInclusive", from);
 		verify(dataQuery).setParameter("toExclusive", to);
 		verify(dataQuery).setParameter("machineName", "КВЛ-П");
-		verify(dataQuery).setParameter("machineNumber", 110L);
+		verify(dataQuery).setParameter("machineNumber", 74L);
 		verify(dataQuery).setParameter("directionName", "Новосибирск-Красноярск");
 		verify(dataQuery).setFirstResult(50);
 		verify(dataQuery).setMaxResults(25);

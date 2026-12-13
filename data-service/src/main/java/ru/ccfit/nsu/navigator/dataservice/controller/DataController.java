@@ -56,7 +56,7 @@ public class DataController {
 			)
 			@RequestParam(required = false) String directionName,
 			@Parameter(
-					description = "Сортировка по оценке (без учёта регистра); при отсутствии — по дате промера по убыванию",
+					description = "Сортировка по оценке (без учёта регистра); при отсутствии - по дате выправки по убыванию",
 					schema = @Schema(allowableValues = {"asc", "desc"})
 			)
 			@RequestParam(required = false) String markSort,

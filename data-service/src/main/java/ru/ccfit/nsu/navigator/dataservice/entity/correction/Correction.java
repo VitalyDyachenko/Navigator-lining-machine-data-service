@@ -15,7 +15,7 @@ public class Correction {
 	@Column(name = "version", nullable = false)
 	private short version;
 
-	@Column(name = "correction_time")
+	@Column(name = "correction_time", nullable = false)
 	private LocalDateTime correctionTime;
 
 	@Column(name = "channel_mask", nullable = false)

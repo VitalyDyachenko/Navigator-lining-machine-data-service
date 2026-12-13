@@ -89,7 +89,7 @@ public class CalculationOtvod {
 	@Column(name = "delta_profile_right_tenth_mm", nullable = false)
 	private short deltaProfileRightTenthMm;
 
-	@Column(name = "creation_time")
+	@Column(name = "creation_time", nullable = false)
 	private LocalDateTime creationTime;
 
 	protected CalculationOtvod() {

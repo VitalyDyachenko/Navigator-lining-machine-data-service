@@ -23,7 +23,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 	private static final String SELECT_PROJECTION = """
 			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse(
 				w.id,
-				s.surveyTime,
+				c.correctionTime,
 				m.name,
 				m.number,
 				d.name,
@@ -33,7 +33,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 
 	private static final String BASE_FROM_WHERE = """
 			FROM Work w
-			JOIN Survey s ON s.workId = w.id
+			JOIN Correction c ON c.workId = w.id
 			JOIN w.machine m
 			JOIN w.peregon p
 			JOIN p.direction d
@@ -146,10 +146,10 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 	) {
 		StringBuilder jpql = new StringBuilder(BASE_FROM_WHERE);
 		if (fromInclusive != null) {
-			jpql.append("  AND s.surveyTime >= :fromInclusive\n");
+			jpql.append("  AND c.correctionTime >= :fromInclusive\n");
 		}
 		if (toExclusive != null) {
-			jpql.append("  AND s.surveyTime < :toExclusive\n");
+			jpql.append("  AND c.correctionTime < :toExclusive\n");
 		}
 		if (machineName != null) {
 			jpql.append("  AND m.name = :machineName\n");
@@ -229,11 +229,11 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 
 	private String resolveOrderByClause(MarkSortDirection markSort) {
 		if (markSort == MarkSortDirection.ASC) {
-			return "ORDER BY w.mark ASC, s.surveyTime DESC, w.id DESC";
+			return "ORDER BY w.mark ASC, c.correctionTime DESC, w.id DESC";
 		}
 		if (markSort == MarkSortDirection.DESC) {
-			return "ORDER BY w.mark DESC, s.surveyTime DESC, w.id DESC";
+			return "ORDER BY w.mark DESC, c.correctionTime DESC, w.id DESC";
 		}
-		return "ORDER BY s.surveyTime DESC, w.id DESC";
+		return "ORDER BY c.correctionTime DESC, w.id DESC";
 	}
 }

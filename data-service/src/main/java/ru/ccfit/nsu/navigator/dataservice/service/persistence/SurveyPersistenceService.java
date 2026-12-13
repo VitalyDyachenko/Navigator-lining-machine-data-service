@@ -182,6 +182,9 @@ public class SurveyPersistenceService {
     }
 
     private void saveSurvey(Work work, MachineParams params, SrvHeader header) {
+        if (header.surveyTime() == null) {
+            throw new SrvParsingException("Missing SRV surveyTime");
+        }
         TrackData track = header.track();
         Survey survey = new Survey(
                 work.getId(), params, (short) header.version(),
