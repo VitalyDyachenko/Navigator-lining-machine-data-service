@@ -16,7 +16,7 @@ public class Calculation {
 	@Column(name = "version", nullable = false)
 	private short version;
 
-	@Column(name = "calculation_time")
+	@Column(name = "calculation_time", nullable = false)
 	private LocalDateTime calculationTime;
 
 	@Column(name = "computer_name", length = 24)

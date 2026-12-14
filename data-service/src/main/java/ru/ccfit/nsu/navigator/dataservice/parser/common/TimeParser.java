@@ -7,9 +7,23 @@ public class TimeParser {
 
 	// Разбор обязательной структуры tsHTIME
 	public LocalDateTime parse(BinaryReader reader) {
+		return parse(reader, "date-time");
+	}
+
+	// Разбор обязательной структуры tsHTIME с указанием имени поля в ошибке
+	public LocalDateTime parse(BinaryReader reader, String fieldName) {
 		int offset = reader.position();
 		long packedTime = reader.readUnsignedInt();
-		return decode(reader, offset, packedTime);
+
+		if (packedTime == 0L) {
+			throw reader.fail("Missing " + fieldName + " at offset " + offset);
+		}
+
+		LocalDateTime decoded = tryDecode(packedTime);
+		if (decoded == null) {
+			throw reader.fail("Invalid " + fieldName + " at offset " + offset);
+		}
+		return decoded;
 	}
 
 	// Разбор опциональной структуры tsHTIME с возвратом null при нулевом значении
@@ -21,7 +35,11 @@ public class TimeParser {
 			return null;
 		}
 
-		return decode(reader, offset, packedTime);
+		LocalDateTime decoded = tryDecode(packedTime);
+		if (decoded == null) {
+			throw reader.fail("Invalid date-time at offset " + offset);
+		}
+		return decoded;
 	}
 
 	// Безопасное декодирование упакованного значения tsHTIME с возвратом null при ошибке календаря
@@ -41,13 +59,5 @@ public class TimeParser {
 		} catch (DateTimeException e) {
 			return null;
 		}
-	}
-
-	private LocalDateTime decode(BinaryReader reader, int offset, long packedTime) {
-		LocalDateTime decoded = tryDecode(packedTime);
-		if (decoded == null) {
-			throw reader.fail("Invalid date-time at offset " + offset);
-		}
-		return decoded;
 	}
 }

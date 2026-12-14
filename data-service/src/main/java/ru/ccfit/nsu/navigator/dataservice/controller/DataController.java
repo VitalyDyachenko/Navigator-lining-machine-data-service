@@ -10,8 +10,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import ru.ccfit.nsu.navigator.dataservice.dto.DirectionsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TracksResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.service.DataService;
 
@@ -48,11 +49,19 @@ public class DataController {
 			)
 			@RequestParam(required = false) String machineName,
 			@Parameter(
-					description = "Точное название участка из GET /api/directions; при отсутствии или пустом значении фильтр отключён"
+					description = "Номер машины из GET /api/machines; при отсутствии фильтр отключён"
 			)
-			@RequestParam(required = false) String directionName,
+			@RequestParam(required = false) Long machineNumber,
 			@Parameter(
-					description = "Сортировка по оценке (без учёта регистра); при отсутствии — по дате промера по убыванию",
+					description = "Точное название перегона из GET /api/tracks; при отсутствии или пустом значении фильтр отключён"
+			)
+			@RequestParam(required = false) String peregonName,
+			@Parameter(
+					description = "Номер пути из GET /api/tracks (допустим только вместе с peregonName); при отсутствии или пустом значении фильтр отключён"
+			)
+			@RequestParam(required = false) String trackNumber,
+			@Parameter(
+					description = "Сортировка по оценке (без учёта регистра); при отсутствии - по дате выправки по убыванию",
 					schema = @Schema(allowableValues = {"asc", "desc"})
 			)
 			@RequestParam(required = false) String markSort,
@@ -68,21 +77,51 @@ public class DataController {
 			@RequestParam(defaultValue = "50") int size
 	) {
 		return ResponseEntity.ok(
-				dataService.getWorksTable(from, to, machineName, directionName, markSort, page, size)
+				dataService.getWorksTable(from, to, machineName, machineNumber, peregonName, trackNumber, markSort, page, size)
 		);
 	}
 
-	// Получение списка уникальных названий машин для фильтрации
-	@Operation(summary = "Получить список названий машин")
+	// Получение списка машин с названием и номером для фильтрации
+	@Operation(summary = "Получить список машин")
 	@GetMapping("/machines")
 	public ResponseEntity<MachinesResponse> getMachines() {
-		return ResponseEntity.ok(dataService.getMachineNames());
+		return ResponseEntity.ok(dataService.getMachines());
 	}
 
-	// Получение списка уникальных названий участков для фильтрации
-	@Operation(summary = "Получить список названий участков")
-	@GetMapping("/directions")
-	public ResponseEntity<DirectionsResponse> getDirections() {
-		return ResponseEntity.ok(dataService.getDirectionNames());
+	// Получение агрегированной и недельной статистики выполненных работ по машине за период
+	@Operation(summary = "Получить статистику по машине")
+	@GetMapping("/machines/statistics")
+	public ResponseEntity<MachineStatisticsResponse> getMachineStatistics(
+			@Parameter(
+					description = "Точное название машины из GET /api/machines",
+					required = true,
+					example = "Duomatic 09-32 CSM K"
+			)
+			@RequestParam String name,
+			@Parameter(
+					description = "Бортовой номер машины из GET /api/machines (неотрицательное целое число)",
+					required = true,
+					example = "44"
+			)
+			@RequestParam Long number,
+			@Parameter(
+					description = "Начальная дата периода (включительно, с 00:00:00) в формате YYYY-MM-DD; при отсутствии ограничение снизу не применяется",
+					example = "2025-01-01"
+			)
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@Parameter(
+					description = "Конечная дата периода (включительно, до конца дня) в формате YYYY-MM-DD; не раньше from; при отсутствии ограничение сверху не применяется",
+					example = "2025-12-31"
+			)
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
+	) {
+		return ResponseEntity.ok(dataService.getMachineStatistics(name, number, from, to));
+	}
+
+	// Получение списка уникальных пар перегона и номера пути с выполненными работами
+	@Operation(summary = "Получить список перегонов и путей")
+	@GetMapping("/tracks")
+	public ResponseEntity<TracksResponse> getTracks() {
+		return ResponseEntity.ok(dataService.getTracks());
 	}
 }

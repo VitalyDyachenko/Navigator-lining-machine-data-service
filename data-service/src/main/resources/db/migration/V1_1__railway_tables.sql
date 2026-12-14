@@ -93,20 +93,22 @@ VALUES
 
 CREATE TABLE machine
 (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    number BIGINT,
-    name VARCHAR(24),
-    type_id SMALLINT REFERENCES machine_type(id),
+    name VARCHAR(24) NOT NULL,
+    number BIGINT NOT NULL,
+    type_id SMALLINT NOT NULL REFERENCES machine_type(id),
     single_cable_correction BOOLEAN NOT NULL,
 
-    CONSTRAINT uq_machine_identity
-        UNIQUE NULLS NOT DISTINCT (number, name, type_id, single_cable_correction )
+    PRIMARY KEY (name, number),
+
+    CONSTRAINT chk_machine_name_not_blank
+        CHECK (btrim(name) <> '')
 );
 
 CREATE TABLE machine_params
 (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    machine_id BIGINT NOT NULL REFERENCES machine (id),
+    machine_name VARCHAR(24) NOT NULL,
+    machine_number BIGINT NOT NULL,
 
     continuous_correction BOOLEAN,
     profile_enabled BOOLEAN,
@@ -119,6 +121,9 @@ CREATE TABLE machine_params
     trolley_arms_mm INTEGER[] NOT NULL,
     gauge_width_mm INTEGER NOT NULL,
 
+    FOREIGN KEY (machine_name, machine_number)
+        REFERENCES machine (name, number),
+
     CONSTRAINT chk_machine_arrays
         CHECK (
             cardinality(alignment_arms_mm) = 5
@@ -128,7 +133,8 @@ CREATE TABLE machine_params
 
     CONSTRAINT uq_machine_params
         UNIQUE (
-                machine_id,
+                machine_name,
+                machine_number,
                 continuous_correction,
                 profile_enabled,
                 plane_satellite,
@@ -139,7 +145,3 @@ CREATE TABLE machine_params
                 gauge_width_mm
             )
 );
-
-
-
-

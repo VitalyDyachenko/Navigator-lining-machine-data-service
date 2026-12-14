@@ -4,7 +4,7 @@ CREATE TABLE survey
     work_id BIGINT PRIMARY KEY REFERENCES works (id),
 
     version SMALLINT NOT NULL,
-    survey_time TIMESTAMP,
+    survey_time TIMESTAMP NOT NULL,
 
     channel_mask INTEGER NOT NULL,
 
@@ -35,7 +35,6 @@ CREATE TABLE survey
     trip_checked BOOLEAN
     -- ======================
 );
-CREATE INDEX idx_survey_time_work_id ON survey (survey_time DESC, work_id DESC);
 
 CREATE TABLE survey_fragment
 (

@@ -24,8 +24,7 @@ public class SrvHeaderParser {
         //todo !!!!!ВАЖНО пока нет проверок версий и ветвления кода в зависимости от нее
         int version = reader.readUnsignedShort();
 
-        LocalDateTime surveyTime = new TimeParser().parse(reader);
-        MachineData machine = new MachineParser().parse(reader);
+        LocalDateTime surveyTime = new TimeParser().parse(reader, "SRV surveyTime");        MachineData machine = new MachineParser().parse(reader);
         SurveyFlags flags = new SurveyFlagsParser().parse(reader);
 
         int channelMask = reader.readUnsignedShort();

@@ -23,10 +23,10 @@ public class CorrectionFragment {
 	@JoinColumn(name = "machine_params_id", nullable = false)
 	private MachineParams machineParams;
 
-	@Column(name = "start_time")
+	@Column(name = "start_time", nullable = false)
 	private LocalDateTime startTime;
 
-	@Column(name = "end_time")
+	@Column(name = "end_time", nullable = false)
 	private LocalDateTime endTime;
 
 	@Column(name = "start_km")

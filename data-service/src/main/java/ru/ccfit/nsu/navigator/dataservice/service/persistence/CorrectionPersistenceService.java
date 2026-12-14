@@ -141,6 +141,9 @@ public class CorrectionPersistenceService {
 
 
 	private void saveCorrection(Long workId, CrmHeader header) {
+		if (header.correctionTime() == null) {
+			throw new CrmParsingException("Missing CRM correctionTime");
+		}
 		validateChannelMask(header.channelMask(), "header");
 		SurveyFlags flags = header.flags();
 		validatePress(flags.press(), "header");
@@ -246,6 +249,19 @@ public class CorrectionPersistenceService {
 
 	private void validateFragmentHeader(int fragmentIndex, CrmFragmentHeader header) {
 		String fragmentPrefix = "fragment " + fragmentIndex;
+
+		if (header.startTime() == null) {
+			throw new CrmParsingException("Missing startTime in " + fragmentPrefix);
+		}
+		if (header.endTime() == null) {
+			throw new CrmParsingException("Missing endTime in " + fragmentPrefix);
+		}
+		if (header.startTime().isAfter(header.endTime())) {
+			throw new CrmParsingException(
+					"Fragment startTime must not be after endTime in " + fragmentPrefix
+							+ ": " + header.startTime() + " > " + header.endTime()
+			);
+		}
 
 		validatePicket(header.startPicket(), fragmentPrefix + " start");
 		validatePicket(header.endPicket(), fragmentPrefix + " end");

@@ -5,6 +5,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 @Entity
 @Table(name = "machine_params")
@@ -15,7 +16,10 @@ public class MachineParams {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "machine_id", nullable = false)
+    @JoinColumns({
+            @JoinColumn(name = "machine_name", referencedColumnName = "name", nullable = false),
+            @JoinColumn(name = "machine_number", referencedColumnName = "number", nullable = false)
+    })
     private Machine machine;
 
     @Column(name = "continuous_correction")
@@ -31,18 +35,15 @@ public class MachineParams {
     private Short tampingSleepers;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "alignment_arms_mm", nullable = false,
-            columnDefinition = "integer[]")
+    @Column(name = "alignment_arms_mm", nullable = false, columnDefinition = "integer[]")
     private int[] alignmentArmsMm;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "leveling_arms_mm", nullable = false,
-            columnDefinition = "integer[]")
+    @Column(name = "leveling_arms_mm", nullable = false, columnDefinition = "integer[]")
     private int[] levelingArmsMm;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "trolley_arms_mm", nullable = false,
-            columnDefinition = "integer[]")
+    @Column(name = "trolley_arms_mm", nullable = false, columnDefinition = "integer[]")
     private int[] trolleyArmsMm;
 
     @Column(name = "gauge_width_mm", nullable = false)
@@ -67,16 +68,9 @@ public class MachineParams {
         this.profileEnabled = profileEnabled;
         this.planeSatellite = planeSatellite;
         this.tampingSleepers = (short) tampingSleepers;
-
-        this.alignmentArmsMm =
-                alignmentArmsMm.clone();
-
-        this.levelingArmsMm =
-                levelingArmsMm.clone();
-
-        this.trolleyArmsMm =
-                trolleyArmsMm.clone();
-
+        this.alignmentArmsMm = alignmentArmsMm.clone();
+        this.levelingArmsMm = levelingArmsMm.clone();
+        this.trolleyArmsMm = trolleyArmsMm.clone();
         this.gaugeWidthMm = gaugeWidthMm;
     }
 
@@ -84,7 +78,7 @@ public class MachineParams {
         return continuousCorrection == other.continuousCorrection
                 && profileEnabled == other.profileEnabled
                 && planeSatellite == other.planeSatellite
-                && tampingSleepers.equals(other.tampingSleepers)
+                && Objects.equals(tampingSleepers, other.tampingSleepers)
                 && gaugeWidthMm == other.gaugeWidthMm
                 && Arrays.equals(alignmentArmsMm, other.alignmentArmsMm)
                 && Arrays.equals(levelingArmsMm, other.levelingArmsMm)

@@ -23,14 +23,14 @@ class CorrectionParserTest {
 		ByteBuffer buf = ByteBuffer.allocate(0x300).order(ByteOrder.LITTLE_ENDIAN);
 		buf.put("NavCRM".getBytes(StandardCharsets.US_ASCII));
 		buf.putShort((short) 0x0606);
-		buf.putInt(0);
+		buf.putInt(packTime(2024, 6, 15, 10, 0));
 		buf.position(75);
 		buf.putShort((short) 625);
 		buf.putInt(100);
 		buf.putShort((short) 0);
 
 		CrmCorrection correction = new CorrectionParser().parse(buf.array());
-		assertNull(correction.header().correctionTime());
+		assertEquals(LocalDateTime.of(2024, 6, 15, 10, 0), correction.header().correctionTime());
 		assertTrue(correction.fragments().isEmpty());
 	}
 
@@ -163,7 +163,7 @@ class CorrectionParserTest {
 		ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
 		buf.put("NavCRM".getBytes(StandardCharsets.US_ASCII));
 		buf.putShort((short) 0x0606);
-		buf.putInt(0);
+		buf.putInt(packTime(2024, 12, 31, 23, 50));
 		buf.position(75);
 		buf.putShort((short) 625);
 		buf.putInt(100);
@@ -200,6 +200,90 @@ class CorrectionParserTest {
 		byte[] badBlockSize = Arrays.copyOf(valid, valid.length);
 		badBlockSize[0x300 + 115] += 1;
 		assertThrows(CrmParsingException.class, () -> parser.parse(badBlockSize));
+	}
+
+	@Test
+	void shouldRejectMissingCorrectionTime() {
+		ByteBuffer buf = ByteBuffer.allocate(0x300).order(ByteOrder.LITTLE_ENDIAN);
+		buf.put("NavCRM".getBytes(StandardCharsets.US_ASCII));
+		buf.putShort((short) 0x0606);
+		buf.putInt(0);
+		buf.position(75);
+		buf.putShort((short) 625);
+		buf.putInt(100);
+		buf.putShort((short) 0);
+
+		CrmParsingException exception = assertThrows(
+				CrmParsingException.class,
+				() -> new CorrectionParser().parse(buf.array())
+		);
+		assertTrue(exception.getMessage().contains("CRM correctionTime"));
+	}
+
+	@Test
+	void shouldRejectMissingFragmentStartTime() {
+		ByteBuffer buf = createSingleEmptyFragmentBuffer(
+				packTime(2025, 1, 10, 10, 0),
+				0,
+				packTime(2025, 1, 10, 10, 5)
+		);
+
+		CrmParsingException exception = assertThrows(
+				CrmParsingException.class,
+				() -> new CorrectionParser().parse(buf.array())
+		);
+		assertTrue(exception.getMessage().contains("startTime"));
+	}
+
+	@Test
+	void shouldRejectMissingFragmentEndTime() {
+		ByteBuffer buf = createSingleEmptyFragmentBuffer(
+				packTime(2025, 1, 10, 10, 0),
+				packTime(2025, 1, 10, 10, 5),
+				0
+		);
+
+		CrmParsingException exception = assertThrows(
+				CrmParsingException.class,
+				() -> new CorrectionParser().parse(buf.array())
+		);
+		assertTrue(exception.getMessage().contains("endTime"));
+	}
+
+	@Test
+	void shouldRejectFragmentWhenStartTimeIsAfterEndTime() {
+		ByteBuffer buf = createSingleEmptyFragmentBuffer(
+				packTime(2025, 1, 10, 10, 0),
+				packTime(2025, 1, 10, 10, 20),
+				packTime(2025, 1, 10, 10, 15)
+		);
+
+		CrmParsingException exception = assertThrows(
+				CrmParsingException.class,
+				() -> new CorrectionParser().parse(buf.array())
+		);
+		assertTrue(exception.getMessage().contains("startTime must not be after endTime"));
+	}
+
+	private ByteBuffer createSingleEmptyFragmentBuffer(
+			int correctionTime,
+			int fragmentStartTime,
+			int fragmentEndTime
+	) {
+		ByteBuffer buf = ByteBuffer.allocate(0x300 + 512).order(ByteOrder.LITTLE_ENDIAN);
+		buf.put("NavCRM".getBytes(StandardCharsets.US_ASCII));
+		buf.putShort((short) 0x0606);
+		buf.putInt(correctionTime);
+		buf.position(75);
+		buf.putShort((short) 625);
+		buf.putInt(100);
+		buf.putShort((short) 1);
+
+		int fragOffset = 0x300;
+		buf.position(fragOffset + 59);
+		buf.putInt(fragmentStartTime);
+		buf.putInt(fragmentEndTime);
+		return buf;
 	}
 
 	private int packTime(int year, int month, int day, int hours, int minutes) {

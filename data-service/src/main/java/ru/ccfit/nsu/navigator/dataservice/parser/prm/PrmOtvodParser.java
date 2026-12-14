@@ -41,8 +41,7 @@ public class PrmOtvodParser {
 			short deltaProfileLeft = reader.readShort();
 			short deltaProfileRight = reader.readShort();
 
-			LocalDateTime creationTime = timeParser.parseOptional(reader);
-
+			LocalDateTime creationTime = timeParser.parse(reader, "PRM otvod[" + i + "] creationTime");
 			otvods.add(new PrmOtvod(
 					rawFlags,
 					typeMask,
