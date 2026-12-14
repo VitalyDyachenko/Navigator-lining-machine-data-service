@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
-import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TracksResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.service.DataService;
 
@@ -53,9 +53,13 @@ public class DataController {
 			)
 			@RequestParam(required = false) Long machineNumber,
 			@Parameter(
-					description = "Точное название перегона из GET /api/peregons; при отсутствии или пустом значении фильтр отключён"
+					description = "Точное название перегона из GET /api/tracks; при отсутствии или пустом значении фильтр отключён"
 			)
 			@RequestParam(required = false) String peregonName,
+			@Parameter(
+					description = "Номер пути из GET /api/tracks (допустим только вместе с peregonName); при отсутствии или пустом значении фильтр отключён"
+			)
+			@RequestParam(required = false) String trackNumber,
 			@Parameter(
 					description = "Сортировка по оценке (без учёта регистра); при отсутствии - по дате выправки по убыванию",
 					schema = @Schema(allowableValues = {"asc", "desc"})
@@ -73,7 +77,7 @@ public class DataController {
 			@RequestParam(defaultValue = "50") int size
 	) {
 		return ResponseEntity.ok(
-				dataService.getWorksTable(from, to, machineName, machineNumber, peregonName, markSort, page, size)
+				dataService.getWorksTable(from, to, machineName, machineNumber, peregonName, trackNumber, markSort, page, size)
 		);
 	}
 
@@ -114,10 +118,10 @@ public class DataController {
 		return ResponseEntity.ok(dataService.getMachineStatistics(name, number, from, to));
 	}
 
-	// Получение списка уникальных названий перегонов с выполненными работами для фильтрации
-	@Operation(summary = "Получить список названий перегонов")
-	@GetMapping("/peregons")
-	public ResponseEntity<PeregonsResponse> getPeregons() {
-		return ResponseEntity.ok(dataService.getPeregonNames());
+	// Получение списка уникальных пар перегона и номера пути с выполненными работами
+	@Operation(summary = "Получить список перегонов и путей")
+	@GetMapping("/tracks")
+	public ResponseEntity<TracksResponse> getTracks() {
+		return ResponseEntity.ok(dataService.getTracks());
 	}
 }

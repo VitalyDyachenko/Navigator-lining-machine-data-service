@@ -12,7 +12,8 @@ import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
-import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TrackSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TracksResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineId;
@@ -21,7 +22,6 @@ import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineRepository;
-import ru.ccfit.nsu.navigator.dataservice.repository.railway.PeregonRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineWeeklyMillimeters;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
@@ -52,9 +52,6 @@ class DataServiceTest {
 	private MachineRepository machineRepository;
 
 	@Mock
-	private PeregonRepository peregonRepository;
-
-	@Mock
 	private DatabaseTransactionExecutor transactionExecutor;
 
 	private DataService dataService;
@@ -66,7 +63,6 @@ class DataServiceTest {
 		dataService = new DataService(
 				workRepository,
 				machineRepository,
-				peregonRepository,
 				transactionExecutor
 		);
 	}
@@ -83,6 +79,8 @@ class DataServiceTest {
 						"КВЛ-П",
 						110L,
 						"ТЯГУН - АЛАМБАЙ",
+						"1",
+						new BigDecimal("1250"),
 						new BigDecimal("8.50")
 				)
 		);
@@ -93,6 +91,7 @@ class DataServiceTest {
 				"КВЛ-П",
 				110L,
 				"ТЯГУН - АЛАМБАЙ",
+				"1",
 				MarkSortDirection.ASC,
 				pageable
 		)).thenReturn(new PageImpl<>(rows, pageable, 55));
@@ -103,6 +102,7 @@ class DataServiceTest {
 				" КВЛ-П ",
 				110L,
 				" ТЯГУН - АЛАМБАЙ ",
+				" 1 ",
 				"asc",
 				1,
 				25
@@ -126,14 +126,29 @@ class DataServiceTest {
 				null,
 				null,
 				null,
+				null,
 				pageable
 		)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-		WorksTableResponse response = dataService.getWorksTable(null, null, "  ", null, "", null, 0, 50);
+		WorksTableResponse response = dataService.getWorksTable(null, null, "  ", null, "", "   ", null, 0, 50);
 
 		assertEquals(List.of(), response.works());
 		assertEquals(0, response.totalPages());
 		assertEquals(0L, response.totalElements());
+	}
+
+	// Проверка отклонения номера пути без указанного перегона
+	@Test
+	void getWorksTable_whenTrackNumberWithoutPeregonName_shouldThrowInvalidFilter() {
+		assertThrows(
+				InvalidFilterException.class,
+				() -> dataService.getWorksTable(null, null, null, null, null, "1", null, 0, 50)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> dataService.getWorksTable(null, null, null, null, "   ", "1", null, 0, 50)
+		);
+		verifyNoInteractions(transactionExecutor, workRepository);
 	}
 
 	// Проверка отклонения инвертированного диапазона дат без обращения к БД
@@ -144,6 +159,7 @@ class DataServiceTest {
 				() -> dataService.getWorksTable(
 						LocalDate.of(2025, 5, 10),
 						LocalDate.of(2025, 5, 1),
+						null,
 						null,
 						null,
 						null,
@@ -160,19 +176,19 @@ class DataServiceTest {
 	void getWorksTable_whenMachineNumberOrPaginationInvalid_shouldThrowInvalidWorkFilter() {
 		assertThrows(
 				InvalidFilterException.class,
-				() -> dataService.getWorksTable(null, null, null, -1L, null, null, 0, 50)
+				() -> dataService.getWorksTable(null, null, null, -1L, null, null, null, 0, 50)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> dataService.getWorksTable(null, null, null, null, null, null, -1, 50)
+				() -> dataService.getWorksTable(null, null, null, null, null, null, null, -1, 50)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> dataService.getWorksTable(null, null, null, null, null, null, 0, 0)
+				() -> dataService.getWorksTable(null, null, null, null, null, null, null, 0, 0)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> dataService.getWorksTable(null, null, null, null, null, null, 0, 201)
+				() -> dataService.getWorksTable(null, null, null, null, null, null, null, 0, 201)
 		);
 		verifyNoInteractions(transactionExecutor, workRepository);
 	}
@@ -182,7 +198,7 @@ class DataServiceTest {
 	void getWorksTable_whenInvalidMarkSort_shouldThrowInvalidWorkFilter() {
 		assertThrows(
 				InvalidFilterException.class,
-				() -> dataService.getWorksTable(null, null, null, null, null, "random", 0, 50)
+				() -> dataService.getWorksTable(null, null, null, null, null, null, "random", 0, 50)
 		);
 		verifyNoInteractions(transactionExecutor, workRepository);
 	}
@@ -228,7 +244,7 @@ class DataServiceTest {
 		);
 	}
 
-	// Проверка выдачи нулевых агрегатов, null средней оценки и пустого списка недель при отсутствии работ
+	// Проверка выдачи нулевых агрегатов, отсутствующей средней оценки и пустого списка недель
 	@Test
 	void getMachineStatistics_whenNoDoneWorksInPeriod_shouldReturnZerosNullMarkAndEmptyWeeks() {
 		MachineId machineId = new MachineId("Duomatic 09-32 CSM K", 74L);
@@ -304,25 +320,28 @@ class DataServiceTest {
 		verifyNoInteractions(transactionExecutor, machineRepository, workRepository);
 	}
 
-	// Проверка выдачи списков машин и перегонов
+	// Проверка выдачи списков машин и пар перегона с номером пути
 	@Test
-	void getFilterOptions_shouldReturnMachinesAndPeregons() {
+	void getFilterOptions_shouldReturnMachinesAndTracks() {
 		List<MachineSummaryResponse> machineRows = List.of(
 				new MachineSummaryResponse("Duomatic 09-32 CSM K", 44L),
 				new MachineSummaryResponse("Duomatic 09-32 CSM K", 74L),
 				new MachineSummaryResponse("КВЛ-П", 110L)
 		);
+		List<TrackSummaryResponse> trackRows = List.of(
+				new TrackSummaryResponse("ТЯГУН - АЛАМБАЙ", "1"),
+				new TrackSummaryResponse("ТЯГУН - АЛАМБАЙ", "2")
+		);
 		when(machineRepository.findAllSummaries()).thenReturn(machineRows);
-		when(peregonRepository.findDistinctNamesByWorkStatus(WorkStatus.DONE))
-				.thenReturn(List.of("ТЯГУН - АЛАМБАЙ"));
+		when(workRepository.findDistinctDoneWorkTracks(WorkStatus.DONE)).thenReturn(trackRows);
 
 		MachinesResponse machines = dataService.getMachines();
-		PeregonsResponse peregons = dataService.getPeregonNames();
+		TracksResponse tracks = dataService.getTracks();
 
 		assertEquals(machineRows, machines.machines());
-		assertEquals(List.of("ТЯГУН - АЛАМБАЙ"), peregons.peregons());
+		assertEquals(trackRows, tracks.tracks());
 		verify(machineRepository).findAllSummaries();
-		verify(peregonRepository).findDistinctNamesByWorkStatus(WorkStatus.DONE);
+		verify(workRepository).findDistinctDoneWorkTracks(WorkStatus.DONE);
 	}
 
 	// Проверка проброса ServiceUnavailableException при недоступности БД
@@ -332,13 +351,13 @@ class DataServiceTest {
 
 		assertThrows(
 				ServiceUnavailableException.class,
-				() -> dataService.getWorksTable(null, null, null, null, null, null, 0, 50)
+				() -> dataService.getWorksTable(null, null, null, null, null, null, null, 0, 50)
 		);
 		assertThrows(
 				ServiceUnavailableException.class,
 				() -> dataService.getMachineStatistics("Duomatic 09-32 CSM K", 44L, null, null)
 		);
 		assertThrows(ServiceUnavailableException.class, () -> dataService.getMachines());
-		assertThrows(ServiceUnavailableException.class, () -> dataService.getPeregonNames());
+		assertThrows(ServiceUnavailableException.class, () -> dataService.getTracks());
 	}
 }

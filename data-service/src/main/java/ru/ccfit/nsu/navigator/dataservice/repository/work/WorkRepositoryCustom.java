@@ -20,6 +20,7 @@ public interface WorkRepositoryCustom {
 			String machineName,
 			Long machineNumber,
 			String peregonName,
+			String trackNumber,
 			MarkSortDirection markSort,
 			Pageable pageable
 	);
