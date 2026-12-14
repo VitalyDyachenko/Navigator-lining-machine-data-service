@@ -13,7 +13,8 @@ import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
-import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TrackSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TracksResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
@@ -62,6 +63,8 @@ class DataControllerTest {
 								"КВЛ-П",
 								74L,
 								"ТЯГУН - АЛАМБАЙ",
+								"1",
+								new BigDecimal("1250"),
 								new BigDecimal("8.50")
 						)
 				),
@@ -76,6 +79,7 @@ class DataControllerTest {
 				"КВЛ-П",
 				74L,
 				"ТЯГУН - АЛАМБАЙ",
+				"1",
 				"desc",
 				0,
 				50
@@ -87,6 +91,7 @@ class DataControllerTest {
 						.param("machineName", "КВЛ-П")
 						.param("machineNumber", "74")
 						.param("peregonName", "ТЯГУН - АЛАМБАЙ")
+						.param("trackNumber", "1")
 						.param("markSort", "desc")
 						.param("page", "0")
 						.param("size", "50"))
@@ -96,6 +101,8 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
 				.andExpect(jsonPath("$.works[0].machineNumber").value(74))
 				.andExpect(jsonPath("$.works[0].peregon").value("ТЯГУН - АЛАМБАЙ"))
+				.andExpect(jsonPath("$.works[0].trackNumber").value("1"))
+				.andExpect(jsonPath("$.works[0].metersPerHour").value(1250))
 				.andExpect(jsonPath("$.works[0].mark").value(8.50))
 				.andExpect(jsonPath("$.page").value(0))
 				.andExpect(jsonPath("$.size").value(50))
@@ -114,7 +121,9 @@ class DataControllerTest {
 								parameterWithName("machineNumber").optional()
 										.description("Бортовой номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
 								parameterWithName("peregonName").optional()
-										.description("Точное название перегона из `GET /api/peregons`; при отсутствии или пустом значении фильтр отключён"),
+										.description("Точное название перегона из `GET /api/tracks`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("trackNumber").optional()
+										.description("Номер пути из `GET /api/tracks` (допустим только при указанном `peregonName`); при отсутствии или пустом значении фильтр отключён"),
 								parameterWithName("markSort").optional()
 										.description("Сортировка по оценке (`asc` или `desc`, без учёта регистра); по умолчанию — по дате выправки по убыванию"),
 								parameterWithName("page").optional()
@@ -129,6 +138,14 @@ class DataControllerTest {
 								fieldWithPath("works[].machine").description("Название путевой машины"),
 								fieldWithPath("works[].machineNumber").description("Бортовой номер путевой машины"),
 								fieldWithPath("works[].peregon").description("Название перегона"),
+								fieldWithPath("works[].trackNumber")
+										.type(JsonFieldType.STRING)
+										.optional()
+										.description("Номер пути (`works.track_number`)"),
+								fieldWithPath("works[].metersPerHour")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Скорость выправки в метрах в час по сумме фрагментов выправки (целое число, или `null`, если фрагменты отсутствуют)"),
 								fieldWithPath("works[].mark").description("Итоговая оценка работы от 0.00 до 10.00"),
 								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
 								fieldWithPath("size").description("Размер страницы"),
@@ -140,10 +157,11 @@ class DataControllerTest {
 
 	// Проверка возврата ошибки при некорректных фильтрах или пагинации
 	@Test
-	void getWorks_whenFilterInvalid_shouldReturn400() throws Exception {
+	void getWorks_whenFilterInvalid_shouldReturnBadRequest() throws Exception {
 		when(dataService.getWorksTable(
 				LocalDate.of(2025, 5, 10),
 				LocalDate.of(2025, 5, 1),
+				null,
 				null,
 				null,
 				null,
@@ -165,7 +183,7 @@ class DataControllerTest {
 
 	// Проверка возврата ошибки при некорректном формате даты
 	@Test
-	void getWorks_whenDateFormatInvalid_shouldReturn400() throws Exception {
+	void getWorks_whenDateFormatInvalid_shouldReturnBadRequest() throws Exception {
 		mockMvc.perform(get("/api/works")
 						.param("from", "17.01.2025")
 						.param("to", "2025-02-01"))
@@ -182,7 +200,7 @@ class DataControllerTest {
 
 	// Проверка возврата ошибки при нечисловом значении числового параметра запроса
 	@Test
-	void getWorks_whenPageNotInteger_shouldReturn400() throws Exception {
+	void getWorks_whenPageNotInteger_shouldReturnBadRequest() throws Exception {
 		mockMvc.perform(get("/api/works")
 						.param("page", "abc"))
 				.andExpect(status().isBadRequest())
@@ -292,7 +310,7 @@ class DataControllerTest {
 
 	// Проверка возврата ошибки при отсутствии машины в базе данных
 	@Test
-	void getMachineStatistics_whenMachineNotFound_shouldReturn404() throws Exception {
+	void getMachineStatistics_whenMachineNotFound_shouldReturnNotFound() throws Exception {
 		when(dataService.getMachineStatistics("Unknown", 999L, null, null))
 				.thenThrow(new MachineNotFoundException("Unknown", 999L));
 
@@ -309,7 +327,7 @@ class DataControllerTest {
 
 	// Проверка возврата ошибки при некорректном фильтре статистики машины
 	@Test
-	void getMachineStatistics_whenFilterInvalid_shouldReturn400() throws Exception {
+	void getMachineStatistics_whenFilterInvalid_shouldReturnBadRequest() throws Exception {
 		when(dataService.getMachineStatistics(
 				"Duomatic 09-32 CSM K",
 				44L,
@@ -332,7 +350,7 @@ class DataControllerTest {
 
 	// Проверка возврата ошибки при неверном формате или отсутствии обязательного параметра статистики
 	@Test
-	void getMachineStatistics_whenParamInvalidOrMissing_shouldReturn400() throws Exception {
+	void getMachineStatistics_whenParamInvalidOrMissing_shouldReturnBadRequest() throws Exception {
 		mockMvc.perform(get("/api/machines/statistics")
 						.param("name", "Duomatic 09-32 CSM K")
 						.param("number", "44")
@@ -364,16 +382,19 @@ class DataControllerTest {
 				.andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 	}
 
-	// Проверка выдачи списков машин и перегонов и генерация сниппетов REST Docs
+	// Проверка выдачи списков машин и пар перегона с номером пути и генерация сниппетов REST Docs
 	@Test
-	void getMachinesAndPeregons_shouldReturnUniqueItems() throws Exception {
+	void getMachinesAndTracks_shouldReturnUniqueItems() throws Exception {
 		when(dataService.getMachines())
 				.thenReturn(new MachinesResponse(List.of(
 						new MachineSummaryResponse("Duomatic 09-32 CSM K", 74L),
 						new MachineSummaryResponse("КВЛ-П", 110L)
 				)));
-		when(dataService.getPeregonNames())
-				.thenReturn(new PeregonsResponse(List.of("ТЯГУН - АЛАМБАЙ")));
+		when(dataService.getTracks())
+				.thenReturn(new TracksResponse(List.of(
+						new TrackSummaryResponse("ТЯГУН - АЛАМБАЙ", "1"),
+						new TrackSummaryResponse("ТЯГУН - АЛАМБАЙ", "2")
+				)));
 
 		mockMvc.perform(get("/api/machines"))
 				.andExpect(status().isOk())
@@ -391,27 +412,35 @@ class DataControllerTest {
 						)
 				));
 
-		mockMvc.perform(get("/api/peregons"))
+		mockMvc.perform(get("/api/tracks"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.peregons[0]").value("ТЯГУН - АЛАМБАЙ"))
-				.andDo(document("data/get-peregons",
+				.andExpect(jsonPath("$.tracks[0].peregon").value("ТЯГУН - АЛАМБАЙ"))
+				.andExpect(jsonPath("$.tracks[0].trackNumber").value("1"))
+				.andExpect(jsonPath("$.tracks[1].peregon").value("ТЯГУН - АЛАМБАЙ"))
+				.andExpect(jsonPath("$.tracks[1].trackNumber").value("2"))
+				.andDo(document("data/get-tracks",
 						preprocessResponse(prettyPrint()),
 						endpoint(),
 						responseFields(
-								fieldWithPath("peregons").description("Отсортированный список уникальных названий перегонов с выполненными работами")
+								fieldWithPath("tracks").description("Отсортированный список уникальных пар перегона и номера пути с выполненными работами"),
+								fieldWithPath("tracks[].peregon").description("Название перегона"),
+								fieldWithPath("tracks[].trackNumber")
+										.type(JsonFieldType.STRING)
+										.optional()
+										.description("Номер пути (`works.track_number`)")
 						)
 				));
 	}
 
-	// Проверка возврата ошибки при недоступности БД во всех эндпоинтах DataController
+	// Проверка возврата ошибки при недоступности БД во всех эндпоинтах контроллера
 	@Test
-	void endpoints_whenDatabaseUnavailable_shouldReturn503() throws Exception {
-		when(dataService.getWorksTable(null, null, null, null, null, null, 0, 50))
+	void endpoints_whenDatabaseUnavailable_shouldReturnServiceUnavailable() throws Exception {
+		when(dataService.getWorksTable(null, null, null, null, null, null, null, 0, 50))
 				.thenThrow(ServiceUnavailableException.database());
 		when(dataService.getMachines()).thenThrow(ServiceUnavailableException.database());
 		when(dataService.getMachineStatistics("Duomatic 09-32 CSM K", 44L, null, null))
 				.thenThrow(ServiceUnavailableException.database());
-		when(dataService.getPeregonNames()).thenThrow(ServiceUnavailableException.database());
+		when(dataService.getTracks()).thenThrow(ServiceUnavailableException.database());
 
 		mockMvc.perform(get("/api/works"))
 				.andExpect(status().isServiceUnavailable())
@@ -439,11 +468,11 @@ class DataControllerTest {
 						preprocessResponse(prettyPrint())
 				));
 
-		mockMvc.perform(get("/api/peregons"))
+		mockMvc.perform(get("/api/tracks"))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.status").value(503))
 				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
-				.andDo(document("data/get-peregons-service-unavailable",
+				.andDo(document("data/get-tracks-service-unavailable",
 						preprocessResponse(prettyPrint())
 				));
 	}

@@ -9,7 +9,8 @@ import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
-import ru.ccfit.nsu.navigator.dataservice.dto.PeregonsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TrackSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.TracksResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineId;
@@ -17,7 +18,6 @@ import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
 import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineRepository;
-import ru.ccfit.nsu.navigator.dataservice.repository.railway.PeregonRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 
@@ -42,18 +42,15 @@ public class DataService {
 
 	private final WorkRepository workRepository;
 	private final MachineRepository machineRepository;
-	private final PeregonRepository peregonRepository;
 	private final DatabaseTransactionExecutor transactionExecutor;
 
 	public DataService(
 			WorkRepository workRepository,
 			MachineRepository machineRepository,
-			PeregonRepository peregonRepository,
 			DatabaseTransactionExecutor transactionExecutor
 	) {
 		this.workRepository = workRepository;
 		this.machineRepository = machineRepository;
-		this.peregonRepository = peregonRepository;
 		this.transactionExecutor = transactionExecutor;
 	}
 
@@ -64,6 +61,7 @@ public class DataService {
 			String machineName,
 			Long machineNumber,
 			String peregonName,
+			String trackNumber,
 			String markSortRaw,
 			int page,
 			int size
@@ -74,6 +72,8 @@ public class DataService {
 		MarkSortDirection markSort = MarkSortDirection.fromQueryParam(markSortRaw);
 		String normalizedMachineName = normalizeOptionalFilter(machineName);
 		String normalizedPeregonName = normalizeOptionalFilter(peregonName);
+		String normalizedTrackNumber = normalizeOptionalFilter(trackNumber);
+		validateTrackFilter(normalizedPeregonName, normalizedTrackNumber);
 
 		LocalDateTime fromInclusive = from != null ? from.atStartOfDay() : null;
 		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
@@ -86,6 +86,7 @@ public class DataService {
 						normalizedMachineName,
 						machineNumber,
 						normalizedPeregonName,
+						normalizedTrackNumber,
 						markSort,
 						pageable
 				)
@@ -152,12 +153,12 @@ public class DataService {
 		return new MachinesResponse(machines);
 	}
 
-	// Получение списка уникальных названий перегонов с выполненными работами для фильтрации
-	public PeregonsResponse getPeregonNames() {
-		List<String> peregons = transactionExecutor.executeReadOnly(
-				() -> peregonRepository.findDistinctNamesByWorkStatus(WorkStatus.DONE)
+	// Получение списка уникальных пар перегона и номера пути для фильтрации
+	public TracksResponse getTracks() {
+		List<TrackSummaryResponse> tracks = transactionExecutor.executeReadOnly(
+				() -> workRepository.findDistinctDoneWorkTracks(WorkStatus.DONE)
 		);
-		return new PeregonsResponse(peregons);
+		return new TracksResponse(tracks);
 	}
 
 	private BigDecimal toHours(BigDecimal totalSeconds) {
@@ -178,6 +179,12 @@ public class DataService {
 	private void validateRequiredMachineNumber(Long number) {
 		if (number == null || number < 0) {
 			throw new InvalidFilterException("Machine number 'number' must not be negative");
+		}
+	}
+
+	private void validateTrackFilter(String peregonName, String trackNumber) {
+		if (trackNumber != null && peregonName == null) {
+			throw new InvalidFilterException("Track number 'trackNumber' requires 'peregonName' to be specified");
 		}
 	}
 

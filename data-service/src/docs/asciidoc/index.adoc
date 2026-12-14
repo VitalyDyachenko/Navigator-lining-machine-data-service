@@ -185,11 +185,11 @@ include::templates/error.adoc[]
 include::templates/error.adoc[]
 
 
-:op-title: Получить список названий перегонов
-:op-id: data/get-peregons
+:op-title: Получить список перегонов и путей
+:op-id: data/get-tracks
 include::templates/endpoint.adoc[]
 
 ==== Ошибки
 :err-title: База данных недоступна
-:err-id: data/get-peregons-service-unavailable
+:err-id: data/get-tracks-service-unavailable
 include::templates/error.adoc[]

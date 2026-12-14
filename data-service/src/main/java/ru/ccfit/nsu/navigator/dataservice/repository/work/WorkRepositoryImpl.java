@@ -13,11 +13,13 @@ import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,23 +27,43 @@ import java.util.List;
 @Repository
 public class WorkRepositoryImpl implements WorkRepositoryCustom {
 
-	private static final String SELECT_PROJECTION = """
-			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse(
-				w.id,
-				c.correctionTime,
-				m.name,
-				m.number,
-				p.name,
-				w.mark
-			)
+	private static final int METERS_PER_HOUR_SCALE = 0;
+	private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
+	private static final BigDecimal MILLIMETERS_PER_METER = new BigDecimal("1000");
+
+	private static final String WORKS_COUNT_SELECT = """
+			SELECT COUNT(w.id)
 			""";
 
-	private static final String BASE_FROM_WHERE = """
-			FROM Work w
-			JOIN Correction c ON c.workId = w.id
-			JOIN w.machine m
-			JOIN w.peregon p
-			WHERE w.status = :status
+	private static final String WORKS_DATA_SELECT = """
+			SELECT w.id,
+			       c.correction_time,
+			       w.machine_name,
+			       w.machine_number,
+			       p.name,
+			       w.track_number,
+			       frag.total_millimeters,
+			       frag.total_seconds,
+			       w.mark
+			""";
+
+	private static final String WORKS_COUNT_FROM = """
+			FROM works w
+			JOIN correction c ON c.work_id = w.id
+			JOIN peregon p ON p.id = w.peregon_id
+			""";
+
+	private static final String WORKS_DATA_FROM = """
+			FROM works w
+			JOIN correction c ON c.work_id = w.id
+			JOIN peregon p ON p.id = w.peregon_id
+			LEFT JOIN (
+				SELECT cf.work_id,
+				       COALESCE(SUM(CAST(cf.step_count AS NUMERIC) * cf.step_size_mm), 0) AS total_millimeters,
+				       COALESCE(SUM(EXTRACT(EPOCH FROM (cf.end_time - cf.start_time))), 0) AS total_seconds
+				FROM correction_fragment cf
+				GROUP BY cf.work_id
+			) frag ON frag.work_id = w.id
 			""";
 
 	private static final String FILES_STATUS_SELECT_PROJECTION = """
@@ -88,7 +110,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		this.entityManager = entityManager;
 	}
 
-	// Построение запроса подсчёта и выборки страницы выполненных работ с фильтрами и сортировкой
+	// Построение нативного запроса подсчёта и выборки страницы выполненных работ с фильтрами и сортировкой
 	@Override
 	public Page<WorkSummaryResponse> findDoneWorkSummaries(
 			LocalDateTime fromInclusive,
@@ -96,33 +118,55 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			String machineName,
 			Long machineNumber,
 			String peregonName,
+			String trackNumber,
 			MarkSortDirection markSort,
 			Pageable pageable
 	) {
-		String whereClause = buildWhereClause(fromInclusive, toExclusive, machineName, machineNumber, peregonName);
-
-		TypedQuery<Long> countQuery = entityManager.createQuery(
-				"SELECT COUNT(w.id)\n" + whereClause,
-				Long.class
+		String whereClause = buildDoneWorksWhereClause(
+				fromInclusive,
+				toExclusive,
+				machineName,
+				machineNumber,
+				peregonName,
+				trackNumber
 		);
-		bindParameters(countQuery, fromInclusive, toExclusive, machineName, machineNumber, peregonName);
-		Long totalResult = countQuery.getSingleResult();
-		long totalElements = totalResult != null ? totalResult : 0L;
+
+		Query countQuery = entityManager.createNativeQuery(WORKS_COUNT_SELECT + WORKS_COUNT_FROM + whereClause);
+		bindDoneWorksParameters(
+				countQuery,
+				fromInclusive,
+				toExclusive,
+				machineName,
+				machineNumber,
+				peregonName,
+				trackNumber
+		);
+		long totalElements = toLong(countQuery.getSingleResult());
 
 		if (totalElements == 0L || pageable.getOffset() >= totalElements) {
 			return new PageImpl<>(List.of(), pageable, totalElements);
 		}
 
-		String dataJpql = SELECT_PROJECTION + whereClause + resolveOrderByClause(markSort);
-		TypedQuery<WorkSummaryResponse> dataQuery = entityManager.createQuery(
-				dataJpql,
-				WorkSummaryResponse.class
+		String dataSql = WORKS_DATA_SELECT + WORKS_DATA_FROM + whereClause + resolveOrderByClause(markSort);
+		Query dataQuery = entityManager.createNativeQuery(dataSql);
+		bindDoneWorksParameters(
+				dataQuery,
+				fromInclusive,
+				toExclusive,
+				machineName,
+				machineNumber,
+				peregonName,
+				trackNumber
 		);
-		bindParameters(dataQuery, fromInclusive, toExclusive, machineName, machineNumber, peregonName);
 		dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
 		dataQuery.setMaxResults(pageable.getPageSize());
 
-		List<WorkSummaryResponse> content = dataQuery.getResultList();
+		@SuppressWarnings("unchecked")
+		List<Object[]> rows = dataQuery.getResultList();
+		List<WorkSummaryResponse> content = new ArrayList<>(rows.size());
+		for (Object[] row : rows) {
+			content.add(mapWorkSummaryRow(row));
+		}
 		return new PageImpl<>(content, pageable, totalElements);
 	}
 
@@ -215,41 +259,74 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		);
 	}
 
-	private String buildWhereClause(
-			LocalDateTime fromInclusive,
-			LocalDateTime toExclusive,
-			String machineName,
-			Long machineNumber,
-			String peregonName
-	) {
-		StringBuilder jpql = new StringBuilder(BASE_FROM_WHERE);
-		if (fromInclusive != null) {
-			jpql.append("  AND c.correctionTime >= :fromInclusive\n");
-		}
-		if (toExclusive != null) {
-			jpql.append("  AND c.correctionTime < :toExclusive\n");
-		}
-		if (machineName != null) {
-			jpql.append("  AND m.name = :machineName\n");
-		}
-		if (machineNumber != null) {
-			jpql.append("  AND m.number = :machineNumber\n");
-		}
-		if (peregonName != null) {
-			jpql.append("  AND p.name = :peregonName\n");
-		}
-		return jpql.toString();
+	private WorkSummaryResponse mapWorkSummaryRow(Object[] row) {
+		return new WorkSummaryResponse(
+				toLong(row[0]),
+				toLocalDateTime(row[1]),
+				toStringOrNull(row[2]),
+				toLong(row[3]),
+				toStringOrNull(row[4]),
+				toStringOrNull(row[5]),
+				computeMetersPerHour(row[6], row[7]),
+				row[8] != null ? toBigDecimal(row[8]) : null
+		);
 	}
 
-	private void bindParameters(
-			TypedQuery<?> query,
+	// Расчёт производительности в метрах в час с округлением до целого значения
+	private BigDecimal computeMetersPerHour(Object totalMillimetersValue, Object totalSecondsValue) {
+		if (totalMillimetersValue == null || totalSecondsValue == null) {
+			return null;
+		}
+		BigDecimal totalSeconds = toBigDecimal(totalSecondsValue);
+		if (totalSeconds.compareTo(BigDecimal.ZERO) <= 0) {
+			return null;
+		}
+		BigDecimal totalMillimeters = toBigDecimal(totalMillimetersValue);
+		return totalMillimeters
+				.multiply(SECONDS_PER_HOUR)
+				.divide(totalSeconds.multiply(MILLIMETERS_PER_METER), METERS_PER_HOUR_SCALE, RoundingMode.HALF_UP);
+	}
+
+	private String buildDoneWorksWhereClause(
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
 			Long machineNumber,
-			String peregonName
+			String peregonName,
+			String trackNumber
 	) {
-		query.setParameter("status", WorkStatus.DONE);
+		StringBuilder sql = new StringBuilder("WHERE w.status = :status\n");
+		if (fromInclusive != null) {
+			sql.append("  AND c.correction_time >= :fromInclusive\n");
+		}
+		if (toExclusive != null) {
+			sql.append("  AND c.correction_time < :toExclusive\n");
+		}
+		if (machineName != null) {
+			sql.append("  AND w.machine_name = :machineName\n");
+		}
+		if (machineNumber != null) {
+			sql.append("  AND w.machine_number = :machineNumber\n");
+		}
+		if (peregonName != null) {
+			sql.append("  AND p.name = :peregonName\n");
+		}
+		if (trackNumber != null) {
+			sql.append("  AND w.track_number = :trackNumber\n");
+		}
+		return sql.toString();
+	}
+
+	private void bindDoneWorksParameters(
+			Query query,
+			LocalDateTime fromInclusive,
+			LocalDateTime toExclusive,
+			String machineName,
+			Long machineNumber,
+			String peregonName,
+			String trackNumber
+	) {
+		query.setParameter("status", WorkStatus.DONE.getDbValue());
 		if (fromInclusive != null) {
 			query.setParameter("fromInclusive", fromInclusive);
 		}
@@ -264,6 +341,9 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		}
 		if (peregonName != null) {
 			query.setParameter("peregonName", peregonName);
+		}
+		if (trackNumber != null) {
+			query.setParameter("trackNumber", trackNumber);
 		}
 	}
 
@@ -380,13 +460,30 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		return LocalDate.parse(value.toString());
 	}
 
+	private LocalDateTime toLocalDateTime(Object value) {
+		if (value instanceof LocalDateTime localDateTime) {
+			return localDateTime;
+		}
+		if (value instanceof Timestamp timestamp) {
+			return timestamp.toLocalDateTime();
+		}
+		if (value instanceof Instant instant) {
+			return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+		}
+		return LocalDateTime.parse(value.toString());
+	}
+
+	private String toStringOrNull(Object value) {
+		return value != null ? value.toString() : null;
+	}
+
 	private String resolveOrderByClause(MarkSortDirection markSort) {
 		if (markSort == MarkSortDirection.ASC) {
-			return "ORDER BY w.mark ASC, c.correctionTime DESC, w.id DESC";
+			return "ORDER BY w.mark ASC, c.correction_time DESC, w.id DESC";
 		}
 		if (markSort == MarkSortDirection.DESC) {
-			return "ORDER BY w.mark DESC, c.correctionTime DESC, w.id DESC";
+			return "ORDER BY w.mark DESC, c.correction_time DESC, w.id DESC";
 		}
-		return "ORDER BY c.correctionTime DESC, w.id DESC";
+		return "ORDER BY c.correction_time DESC, w.id DESC";
 	}
 }
