@@ -8,6 +8,7 @@ COPY analyst-service/pom.xml analyst-service/
 
 COPY common/src common/src
 COPY data-service/src data-service/src
+COPY frontend/ data-service/src/main/resources/static/
 
 RUN mvn -pl data-service -am package
 
