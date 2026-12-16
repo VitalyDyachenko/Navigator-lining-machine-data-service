@@ -23,3 +23,23 @@ export async function uploadWork(entries) {
   }
   return result;
 }
+export async function fetchWorkHistory({ page = 0, size = 20, from = '', to = '', status = '' } = {}, signal) {
+  const params = new URLSearchParams({ page, size });
+  for (const [key, value] of Object.entries({ from, to, status })) if (value) params.set(key, value);
+  let response;
+  try {
+    response = await fetch(`/api/works/files/status?${params}`, { signal, cache: 'no-store' });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new Error('Не удалось получить историю. Проверьте подключение к серверу.');
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.message || `Не удалось получить историю (HTTP ${response.status}).`);
+  if (!Array.isArray(result?.works) || !Number.isInteger(result.page) || !Number.isInteger(result.totalPages)
+    || !Number.isInteger(result.totalElements) || result.works.some(work => !Number.isSafeInteger(work.id)
+      || typeof work.filename !== 'string' || !Number.isFinite(Date.parse(work.uploadTime))
+      || !['ANALYZING', 'DONE', 'ERROR'].includes(work.status))) {
+    throw new Error('Сервер вернул историю в неизвестном формате.');
+  }
+  return result;
+}

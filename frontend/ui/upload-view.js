@@ -51,31 +51,68 @@ export const view = {
     feedback.textContent = message;
     if (state === 'success' || state === 'error') input.value = '';
   },
-  showHistory(rows, persisted = true) {
+  onHistoryFilters(handler) {
+    $('#history-filters').addEventListener('submit', event => {
+      event.preventDefault();
+      const from = $('#history-from').value;
+      const to = $('#history-to').value;
+      $('#history-to').setCustomValidity(from && to && to < from ? 'Конечная дата не может быть раньше начальной.' : '');
+      if ($('#history-filters').reportValidity()) handler({ from, to, status: $('#history-status').value });
+    });
+    for (const id of ['#history-from', '#history-to']) $(id).addEventListener('input', () => $('#history-to').setCustomValidity(''));
+  },
+  onHistoryPage(handler) {
+    $('#history-prev').addEventListener('click', () => handler(-1));
+    $('#history-next').addEventListener('click', () => handler(1));
+  },
+  onHistoryRefresh(handler) { $('#history-refresh').addEventListener('click', handler); },
+  setHistoryLoading() {
+    $('#history-screen').setAttribute('aria-busy', 'true');
+    $('.history-note').textContent = 'Получаем историю с сервера…';
+    $('#empty-history').hidden = true;
+    $('#history-prev').disabled = true;
+    $('#history-next').disabled = true;
+  },
+  showHistoryError(message) {
+    $('#history-screen').setAttribute('aria-busy', 'false');
+    $('.history-note').textContent = message + ' Нажмите «Обновить», чтобы повторить запрос.';
+    $('#history-body').replaceChildren();
+    $('#history-page').textContent = '';
+    $('#empty-history').hidden = true;
+  },
+  showHistory(result) {
+    $('#history-screen').setAttribute('aria-busy', 'false');
     const body = $('#history-body');
     body.replaceChildren();
-    for (const row of rows) {
+    const statuses = { DONE: ['ready', 'Готово'], ANALYZING: ['pending', 'Обрабатывается'], ERROR: ['error', 'Ошибка'] };
+    for (const work of result.works) {
       const tr = document.createElement('tr');
       const cell = text => { const td = document.createElement('td'); td.textContent = text; tr.append(td); return td; };
-      const name = cell(row.name);
-      if (row.id != null) { const small = document.createElement('span'); small.className = 'row-detail'; small.textContent = `Работа №${row.id}`; name.append(small); }
-      cell(new Intl.DateTimeFormat('ru-RU').format(new Date(row.date)));
-      cell(row.files);
+      const name = cell(work.filename);
+      const id = document.createElement('span');
+      id.className = 'row-detail'; id.textContent = 'Работа №' + work.id; name.append(id);
+      cell(new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(work.uploadTime)));
+      cell(work.filename + '.srv, ' + work.filename + '.prm, ' + work.filename + '.crm');
       const state = cell('');
+      const [style, label] = statuses[work.status];
       const badge = document.createElement('span');
-      badge.className = `badge ${row.state === 'ready' ? '' : row.state}`;
+      badge.className = 'badge ' + (style === 'ready' ? '' : style);
       const dot = document.createElement('img');
-      dot.src = `ui/${row.state === 'ready' ? 'ready' : row.state === 'pending' ? 'pending' : 'error'}-dot.svg`;
-      dot.width = 7; dot.height = 7; dot.alt = '';
-      badge.append(dot, document.createTextNode(row.state === 'ready' ? 'Готово' : row.state === 'pending' ? 'Загрузка' : 'Ошибка'));
-      state.append(badge);
-      if (row.message) { const small = document.createElement('span'); small.className = 'row-detail'; small.textContent = row.message; state.append(small); }
+      dot.src = 'ui/' + style + '-dot.svg'; dot.width = 7; dot.height = 7; dot.alt = '';
+      badge.append(dot, document.createTextNode(label)); state.append(badge);
+      const detail = work.status === 'ERROR' ? work.statusDescription
+        : work.status === 'DONE' && Number.isFinite(work.mark) ? 'Оценка: ' + work.mark.toLocaleString('ru-RU') + ' / 10' : '';
+      if (detail) {
+        const small = document.createElement('span'); small.className = 'row-detail'; small.textContent = detail; state.append(small);
+      }
       body.append(tr);
     }
-    $('#empty-history').hidden = rows.length > 0;
-    $('.history-note').textContent = persisted
-      ? 'История загрузок этого браузера. Общий список работ из базы пока недоступен через API.'
-      : 'История текущего сеанса: браузер не разрешил сохранить её после закрытия страницы.';
+    $('#empty-history').hidden = result.works.length > 0;
+    $('#empty-history').textContent = 'По выбранным условиям загрузок нет.';
+    $('#history-page').textContent = result.totalPages ? 'Страница ' + (result.page + 1) + ' из ' + result.totalPages + ' · Всего работ: ' + result.totalElements : 'Всего работ: 0';
+    $('#history-prev').disabled = result.page <= 0;
+    $('#history-next').disabled = result.page + 1 >= result.totalPages;
+    $('.history-note').textContent = 'История из базы данных. Время загрузки показано в вашем часовом поясе. Фильтры дат применяются по UTC.';
   },
 };
 
