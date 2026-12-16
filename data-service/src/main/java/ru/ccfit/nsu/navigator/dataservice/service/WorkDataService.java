@@ -1,0 +1,160 @@
+package ru.ccfit.nsu.navigator.dataservice.service;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Locale;
+
+// Сервис чтения таблиц выполненных работ и статусов загрузки работ
+@Service
+@Transactional(readOnly = true)
+public class WorkDataService {
+
+	public static final int DEFAULT_PAGE_SIZE = 50;
+	public static final int MAX_PAGE_SIZE = 200;
+
+	private final WorkRepository workRepository;
+
+	public WorkDataService(WorkRepository workRepository) {
+		this.workRepository = workRepository;
+	}
+
+	// Валидация параметров запроса и загрузка страницы таблицы работ со статусом DONE
+	public WorksTableResponse getWorksTable(
+			LocalDate from,
+			LocalDate to,
+			String machineName,
+			Long machineNumber,
+			String peregonName,
+			String trackNumber,
+			String markSortRaw,
+			int page,
+			int size
+	) {
+		validatePeriod(from, to);
+		validateMachineNumber(machineNumber);
+		validatePagination(page, size);
+		MarkSortDirection markSort = MarkSortDirection.fromQueryParam(markSortRaw);
+		String normalizedMachineName = normalizeOptionalFilter(machineName);
+		String normalizedPeregonName = normalizeOptionalFilter(peregonName);
+		String normalizedTrackNumber = normalizeOptionalFilter(trackNumber);
+		validateTrackFilter(normalizedPeregonName, normalizedTrackNumber);
+
+		LocalDateTime fromInclusive = from != null ? from.atStartOfDay() : null;
+		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
+		Pageable pageable = PageRequest.of(page, size);
+
+		Page<WorkSummaryResponse> result = workRepository.findDoneWorkSummaries(
+				fromInclusive,
+				toExclusive,
+				normalizedMachineName,
+				machineNumber,
+				normalizedPeregonName,
+				normalizedTrackNumber,
+				markSort,
+				pageable
+		);
+		return new WorksTableResponse(
+				result.getContent(),
+				result.getNumber(),
+				result.getSize(),
+				result.getTotalElements(),
+				result.getTotalPages()
+		);
+	}
+
+	// Валидация параметров и загрузка страницы таблицы статусов загрузки работ в UTC
+	public WorkFilesStatusTableResponse getWorkFilesStatus(
+			LocalDate from,
+			LocalDate to,
+			String statusRaw,
+			int page,
+			int size
+	) {
+		validatePeriod(from, to);
+		validatePagination(page, size);
+		WorkStatus status = parseStatusFilter(statusRaw);
+
+		Instant fromInclusive = from != null ? from.atStartOfDay(ZoneOffset.UTC).toInstant() : null;
+		Instant toExclusive = to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : null;
+		Pageable pageable = PageRequest.of(page, size);
+
+		Page<WorkFilesStatusResponse> result = workRepository.findWorkFilesStatuses(
+				fromInclusive,
+				toExclusive,
+				status,
+				pageable
+		);
+		return new WorkFilesStatusTableResponse(
+				result.getContent(),
+				result.getNumber(),
+				result.getSize(),
+				result.getTotalElements(),
+				result.getTotalPages()
+		);
+	}
+
+	private void validatePeriod(LocalDate from, LocalDate to) {
+		if (from != null && to != null && from.isAfter(to)) {
+			throw new InvalidFilterException("Start date 'from' must not be after end date 'to'");
+		}
+	}
+
+	private void validatePagination(int page, int size) {
+		if (page < 0) {
+			throw new InvalidFilterException("Page index 'page' must not be negative");
+		}
+		if (size < 1 || size > MAX_PAGE_SIZE) {
+			throw new InvalidFilterException("Page size 'size' must be between 1 and " + MAX_PAGE_SIZE);
+		}
+	}
+
+	private void validateMachineNumber(Long machineNumber) {
+		if (machineNumber != null && machineNumber < 0) {
+			throw new InvalidFilterException("Machine number 'machineNumber' must not be negative");
+		}
+	}
+
+	private void validateTrackFilter(String peregonName, String trackNumber) {
+		if (trackNumber != null && peregonName == null) {
+			throw new InvalidFilterException("Track number 'trackNumber' requires 'peregonName' to be specified");
+		}
+	}
+
+	private String normalizeOptionalFilter(String value) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		return value.trim();
+	}
+
+	private WorkStatus parseStatusFilter(String statusRaw) {
+		if (statusRaw == null || statusRaw.isBlank()) {
+			return null;
+		}
+		String normalized = statusRaw.trim().toUpperCase(Locale.ROOT);
+		return switch (normalized) {
+			case "ANALYZING" -> WorkStatus.ANALYZING;
+			case "DONE" -> WorkStatus.DONE;
+			case "ERROR" -> WorkStatus.ERROR;
+			default -> throw new InvalidFilterException(
+					"Invalid status value: '" + statusRaw + "'. Allowed values: ANALYZING, DONE, ERROR"
+			);
+		};
+	}
+}

@@ -5,10 +5,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -45,6 +47,34 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				request.getRequestURI()
 		);
 		return ResponseEntity.status(ex.getStatus()).body(error);
+	}
+
+	// Обработка исключений доступа к БД и транзакций при работе через @Transactional
+	@ExceptionHandler({DataAccessException.class, TransactionException.class})
+	public ResponseEntity<ErrorResponse> handleDatabaseException(
+			Exception ex,
+			HttpServletRequest request
+	) {
+		if (DatabaseFailureClassifier.isDatabaseUnavailable(ex)) {
+			log.error("PostgreSQL database is unavailable on {}", request.getRequestURI(), ex);
+			ServiceUnavailableException unavailable = ServiceUnavailableException.database();
+			ErrorResponse error = buildError(
+					unavailable.getStatus(),
+					unavailable.getCode(),
+					unavailable.getMessage(),
+					request.getRequestURI()
+			);
+			return ResponseEntity.status(unavailable.getStatus()).body(error);
+		}
+
+		log.error("Database error on {}", request.getRequestURI(), ex);
+		ErrorResponse error = buildError(
+				HttpStatus.INTERNAL_SERVER_ERROR,
+				"INTERNAL_ERROR",
+				"Unexpected error",
+				request.getRequestURI()
+		);
+		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
 	}
 
 	// Обработка ошибок валидации @Valid на @RequestBody

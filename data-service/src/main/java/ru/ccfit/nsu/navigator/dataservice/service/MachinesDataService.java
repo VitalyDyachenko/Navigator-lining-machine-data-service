@@ -1,0 +1,120 @@
+package ru.ccfit.nsu.navigator.dataservice.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineStatisticsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineWeeklyStatisticsResponse;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
+import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
+import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
+import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+// Сервис чтения списка путевых машин с выполненными работами и расчёта статистики по ним
+@Service
+@Transactional(readOnly = true)
+public class MachinesDataService {
+
+	private static final int HOURS_SCALE = 2;
+	private static final int KILOMETERS_SCALE = 3;
+	private static final int MARK_SCALE = 2;
+	private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
+	private static final BigDecimal MILLIMETERS_PER_KILOMETER = new BigDecimal("1000000");
+
+	private final WorkRepository workRepository;
+
+	public MachinesDataService(WorkRepository workRepository) {
+		this.workRepository = workRepository;
+	}
+
+	// Получение списка уникальных машин, имеющих хотя бы одну работу в статусе DONE
+	public MachinesResponse getMachines() {
+		List<MachineSummaryResponse> machines = workRepository.findDistinctDoneWorkMachines(WorkStatus.DONE);
+		return new MachinesResponse(machines);
+	}
+
+	// Расчёт агрегированной и недельной статистики выполненных работ машины за период
+	public MachineStatisticsResponse getMachineStatistics(
+			String name,
+			Long number,
+			LocalDate from,
+			LocalDate to
+	) {
+		String normalizedName = normalizeRequiredMachineName(name);
+		validateRequiredMachineNumber(number);
+		validatePeriod(from, to);
+
+		if (!workRepository.existsByMachine_NameAndMachine_NumberAndStatus(
+				normalizedName,
+				number,
+				WorkStatus.DONE
+		)) {
+			throw new MachineNotFoundException(normalizedName, number);
+		}
+
+		LocalDateTime fromInclusive = from != null ? from.atStartOfDay() : null;
+		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
+
+		MachineStatisticsData data = workRepository.findMachineStatistics(
+				normalizedName,
+				number,
+				fromInclusive,
+				toExclusive
+		);
+
+		BigDecimal totalHours = toHours(data.totalSeconds());
+		BigDecimal totalKilometers = toKilometers(data.totalMillimeters());
+		BigDecimal averageMark = data.averageMark() != null
+				? data.averageMark().setScale(MARK_SCALE, RoundingMode.HALF_UP)
+				: null;
+		List<MachineWeeklyStatisticsResponse> weeklyKilometers = data.weeklyMillimeters().stream()
+				.map(week -> new MachineWeeklyStatisticsResponse(
+						week.weekStart(),
+						toKilometers(week.totalMillimeters())
+				))
+				.toList();
+
+		return new MachineStatisticsResponse(
+				totalHours,
+				totalKilometers,
+				data.totalWorks(),
+				averageMark,
+				weeklyKilometers
+		);
+	}
+
+	private BigDecimal toHours(BigDecimal totalSeconds) {
+		return totalSeconds.divide(SECONDS_PER_HOUR, HOURS_SCALE, RoundingMode.HALF_UP);
+	}
+
+	private BigDecimal toKilometers(BigDecimal totalMillimeters) {
+		return totalMillimeters.divide(MILLIMETERS_PER_KILOMETER, KILOMETERS_SCALE, RoundingMode.HALF_UP);
+	}
+
+	private String normalizeRequiredMachineName(String name) {
+		if (name == null || name.isBlank()) {
+			throw new InvalidFilterException("Machine name 'name' must not be blank");
+		}
+		return name.trim();
+	}
+
+	private void validateRequiredMachineNumber(Long number) {
+		if (number == null || number < 0) {
+			throw new InvalidFilterException("Machine number 'number' must not be negative");
+		}
+	}
+
+	private void validatePeriod(LocalDate from, LocalDate to) {
+		if (from != null && to != null && from.isAfter(to)) {
+			throw new InvalidFilterException("Start date 'from' must not be after end date 'to'");
+		}
+	}
+}

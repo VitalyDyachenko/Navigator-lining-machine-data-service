@@ -9,7 +9,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -23,10 +22,8 @@ import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,32 +57,6 @@ class DatabaseTransactionExecutorTest {
 		assertEquals("SERVICE_UNAVAILABLE", ex.getCode());
 	}
 
-	// Проверка установки флага readOnly и возврата результата при штатном чтении
-	@Test
-	void executeReadOnly_shouldUseReadOnlyDefinitionAndReturnResult() {
-		when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
-
-		String result = executor.executeReadOnly(() -> "ok");
-
-		assertEquals("ok", result);
-		ArgumentCaptor<TransactionDefinition> defCaptor = ArgumentCaptor.forClass(TransactionDefinition.class);
-		verify(transactionManager).getTransaction(defCaptor.capture());
-		assertTrue(defCaptor.getValue().isReadOnly());
-	}
-
-	// Проверка преобразования таймаута запроса к БД в ServiceUnavailableException
-	@Test
-	void executeReadOnly_whenTransientDataAccessFails_shouldThrowServiceUnavailable() {
-		when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
-
-		assertThrows(
-				ServiceUnavailableException.class,
-				() -> executor.executeReadOnly(() -> {
-					throw new QueryTimeoutException("Query timed out");
-				})
-		);
-	}
-
 	// Проверка преобразования ошибки коммита с причиной JDBCConnectionException в ServiceUnavailableException
 	@Test
 	void execute_whenCommitFailsWithJdbcConnectionException_shouldThrowServiceUnavailable() {
@@ -105,7 +76,7 @@ class DatabaseTransactionExecutorTest {
 
 		assertThrows(
 				WorkNotFoundException.class,
-				() -> executor.executeReadOnly(() -> {
+				() -> executor.execute(() -> {
 					throw new WorkNotFoundException(1L);
 				})
 		);

@@ -3,6 +3,7 @@ package ru.ccfit.nsu.navigator.dataservice.repository.work;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.TrackSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkEvaluationResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.Work;
@@ -23,6 +24,26 @@ public interface WorkRepository extends JpaRepository<Work, Long>, WorkRepositor
 			WHERE w.id = :id
 			""")
 	Optional<WorkEvaluationResponse> findEvaluationById(@Param("id") Long id);
+
+	// Проверка наличия у машины хотя бы одной работы с заданным статусом
+	boolean existsByMachine_NameAndMachine_NumberAndStatus(
+			String machineName,
+			Long machineNumber,
+			WorkStatus status
+	);
+
+	// Выборка отсортированного списка уникальных пар названия и номера машин по статусу работы
+	@Query("""
+			SELECT DISTINCT new ru.ccfit.nsu.navigator.dataservice.dto.MachineSummaryResponse(
+				m.name,
+				m.number
+			)
+			FROM Work w
+			JOIN w.machine m
+			WHERE w.status = :status
+			ORDER BY m.name ASC, m.number ASC
+			""")
+	List<MachineSummaryResponse> findDistinctDoneWorkMachines(@Param("status") WorkStatus status);
 
 	// Выборка отсортированного списка уникальных пар перегона и номера пути по статусу работы
 	@Query("""
