@@ -1,11 +1,9 @@
-
 package ru.ccfit.nsu.navigator.dataservice.service.persistence;
 
 import org.springframework.stereotype.Service;
 import ru.ccfit.nsu.navigator.dataservice.entity.survey.vpi.*;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvVpiData;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.vpiD.SrvDefect;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.vpiD.*;
 import ru.ccfit.nsu.navigator.dataservice.repository.survey.vpi.*;
 
@@ -37,8 +35,8 @@ public class SurveyVpiPersistenceService {
             SurveyCurveRepository curveRepository,
             SurveyDefectRepository defectRepository,
             SurveyGabaritRepository gabaritRepository,
-            GeoCoordinatePersistenceService geoCoordinatePersistenceService)
-    {
+            GeoCoordinatePersistenceService geoCoordinatePersistenceService
+    ) {
         this.fragmentRepository = fragmentRepository;
         this.postRepository = postRepository;
         this.switchRepository = switchRepository;
@@ -51,8 +49,6 @@ public class SurveyVpiPersistenceService {
         this.gabaritRepository = gabaritRepository;
         this.geoCoordinatePersistenceService = geoCoordinatePersistenceService;
     }
-
-
 
     public void save(Long workId, SrvVpiData vpi) {
         if (vpi.fragment() != null) {
@@ -70,14 +66,7 @@ public class SurveyVpiPersistenceService {
         geoCoordinatePersistenceService.save(workId, false, vpi.geoCoordinates());
     }
 
-
     private void saveFragment(Long workId, SrvFragment source) {
-        int direction = source.picketDirection();
-
-        if (direction != 0 && direction != 1) {
-            throw new SrvParsingException("Invalid fragment direction: " + direction);
-        }
-
         SurveyFragment fragment = new SurveyFragment(
                 workId,
                 source.startStepIndex(),
@@ -86,7 +75,7 @@ public class SurveyVpiPersistenceService {
                 source.directionStationCode(),
                 (short) source.parkCode(),
                 source.trackNumber(),
-                direction == 1,
+                source.picketDirection() == 1,
                 source.name()
         );
 
@@ -225,7 +214,6 @@ public class SurveyVpiPersistenceService {
 
         defectRepository.saveAll(defects);
     }
-
 
     private void saveGabarits(Long workId, List<SrvGabarit> source) {
         List<SurveyGabarit> gabarits = source.stream()

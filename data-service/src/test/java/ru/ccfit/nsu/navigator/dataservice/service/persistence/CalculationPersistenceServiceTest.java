@@ -12,18 +12,14 @@ import ru.ccfit.nsu.navigator.dataservice.entity.calculation.CalculationChannel;
 import ru.ccfit.nsu.navigator.dataservice.entity.calculation.CalculationOtvod;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.Machine;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineParams;
-import ru.ccfit.nsu.navigator.dataservice.exception.parsing.PrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.ChannelInfo;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.GeoCoordinate;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.MachineData;
-import ru.ccfit.nsu.navigator.dataservice.parser.common.model.track.TrackData;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.CalculationParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCalculation;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCdtData;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCdtPoint;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmHeader;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.SurveyParser;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
 import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationCdtPointRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationChannelRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationOtvodRepository;
@@ -67,9 +63,9 @@ class CalculationPersistenceServiceTest {
 		);
 	}
 
+	// Проверка сохранения проекта и флагов отводов
 	@Test
-	void shouldSaveConsistentPairWithOtvodFlags() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv2.srv"));
+	void shouldSaveCalculationWithOtvodFlags() throws Exception {
 		PrmCalculation calculation = new CalculationParser().parse(loadResource("/prm/prm2.prm"));
 
 		Machine machine = mock(Machine.class);
@@ -77,7 +73,7 @@ class CalculationPersistenceServiceTest {
 		when(machinePersistenceService.getOrCreateMachine(any())).thenReturn(machine);
 		when(machinePersistenceService.getOrCreateMachineParams(eq(machine), any())).thenReturn(params);
 
-		service.save(10L, survey, calculation);
+		service.save(10L, calculation);
 
 		verify(calculationRepository).saveAndFlush(any(Calculation.class));
 
@@ -92,9 +88,9 @@ class CalculationPersistenceServiceTest {
 		verify(geoCoordinatePersistenceService).save(eq(10L), eq(true), eq(calculation.geoCoordinates()));
 	}
 
+	// Проверка сохранения границ участка проекта
 	@Test
-	void shouldAllowPairWithDifferentPicketBoundsAndSaveCalculationBounds() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv.srv"));
+	void shouldSaveCalculationTrackBounds() throws Exception {
 		PrmCalculation calculation = new CalculationParser().parse(loadResource("/prm/prm.prm"));
 
 		Machine machine = mock(Machine.class);
@@ -102,7 +98,7 @@ class CalculationPersistenceServiceTest {
 		when(machinePersistenceService.getOrCreateMachine(any())).thenReturn(machine);
 		when(machinePersistenceService.getOrCreateMachineParams(eq(machine), any())).thenReturn(params);
 
-		service.save(1L, survey, calculation);
+		service.save(1L, calculation);
 
 		ArgumentCaptor<Calculation> calculationCaptor = ArgumentCaptor.forClass(Calculation.class);
 		verify(calculationRepository).saveAndFlush(calculationCaptor.capture());
@@ -116,81 +112,9 @@ class CalculationPersistenceServiceTest {
 		assertEquals((short) 328, saved.getEndMm());
 	}
 
-	@Test
-	void shouldRejectPairWithMismatchedTrackMetadata() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv4.srv"));
-		PrmCalculation baseCalc = new CalculationParser().parse(loadResource("/prm/prm4.prm"));
-
-		PrmHeader h = baseCalc.header();
-		TrackData t = h.track();
-		TrackData alteredTrack = new TrackData(
-				"99",
-				t.begin(),
-				t.end(),
-				t.administrativeCode(),
-				t.railway(),
-				t.direction(),
-				t.mainTrack(),
-				t.peregon(),
-				t.station1(),
-				t.stationPosition1(),
-				t.station2(),
-				t.stationPosition2()
-		);
-		PrmHeader badTrackHeader = new PrmHeader(
-				h.signature(), h.version(), h.calculationTime(), h.machine(),
-				h.extraExit(), h.flags(), h.channelMask(), h.stepSizeMm(), h.stepCount(),
-				h.otvodCount(), h.setup(), h.surveyTime(), alteredTrack,
-				h.computerName(), h.channels(), h.cdtHeader(), h.paddingBytes()
-		);
-		PrmCalculation badTrackCalc = new PrmCalculation(
-				badTrackHeader, baseCalc.channelData(), baseCalc.cdtData(),
-				baseCalc.otvods(), baseCalc.geoCoordinates()
-		);
-
-		assertThrows(PrmParsingException.class, () -> service.save(1L, survey, badTrackCalc));
-		verifyNoInteractions(calculationRepository, channelRepository, otvodRepository);
-	}
-	@Test
-	void shouldAllowNullTimeSrvAndRejectMismatchedTimeSrv() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv4.srv"));
-		PrmCalculation baseCalc = new CalculationParser().parse(loadResource("/prm/prm4.prm"));
-
-		Machine machine = mock(Machine.class);
-		MachineParams params = mock(MachineParams.class);
-		when(machinePersistenceService.getOrCreateMachine(any())).thenReturn(machine);
-		when(machinePersistenceService.getOrCreateMachineParams(eq(machine), any())).thenReturn(params);
-
-		PrmHeader baseHeader = baseCalc.header();
-		PrmHeader nullTimeHeader = copyHeaderWithSurveyTime(baseHeader, null);
-		PrmCalculation nullTimeCalc = new PrmCalculation(
-				nullTimeHeader,
-				baseCalc.channelData(),
-				baseCalc.cdtData(),
-				baseCalc.otvods(),
-				baseCalc.geoCoordinates()
-		);
-
-		assertDoesNotThrow(() -> service.save(20L, survey, nullTimeCalc));
-
-		PrmHeader wrongTimeHeader = copyHeaderWithSurveyTime(
-				baseHeader,
-				baseHeader.surveyTime().plusMinutes(1)
-		);
-		PrmCalculation wrongTimeCalc = new PrmCalculation(
-				wrongTimeHeader,
-				baseCalc.channelData(),
-				baseCalc.cdtData(),
-				baseCalc.otvods(),
-				baseCalc.geoCoordinates()
-		);
-
-		assertThrows(PrmParsingException.class, () -> service.save(20L, survey, wrongTimeCalc));
-	}
-
+	// Проверка нормализации нулевого канала, сохранения точек траектории и параметров машины
 	@Test
 	void shouldNormalizeZeroValChannelAndSaveCdtPointsAndSeparateMachineParams() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv4.srv"));
 		PrmCalculation baseCalc = new CalculationParser().parse(loadResource("/prm/prm4.prm"));
 
 		Machine machine = mock(Machine.class);
@@ -252,7 +176,7 @@ class CalculationPersistenceServiceTest {
 				geo
 		);
 
-		service.save(30L, survey, modifiedCalc);
+		service.save(30L, modifiedCalc);
 
 		verify(machinePersistenceService).getOrCreateMachineParams(machine, alteredParamsMachine);
 
@@ -270,28 +194,6 @@ class CalculationPersistenceServiceTest {
 		assertTrue(cdtCaptor.getValue().get(1).isProjectAxis());
 
 		verify(geoCoordinatePersistenceService).save(30L, true, geo);
-	}
-
-	private PrmHeader copyHeaderWithSurveyTime(PrmHeader source, java.time.LocalDateTime newTime) {
-		return new PrmHeader(
-				source.signature(),
-				source.version(),
-				source.calculationTime(),
-				source.machine(),
-				source.extraExit(),
-				source.flags(),
-				source.channelMask(),
-				source.stepSizeMm(),
-				source.stepCount(),
-				source.otvodCount(),
-				source.setup(),
-				newTime,
-				source.track(),
-				source.computerName(),
-				source.channels(),
-				source.cdtHeader(),
-				source.paddingBytes()
-		);
 	}
 
 	private byte[] loadResource(String path) throws Exception {

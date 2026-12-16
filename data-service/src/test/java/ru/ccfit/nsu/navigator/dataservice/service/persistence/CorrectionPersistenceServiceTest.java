@@ -10,17 +10,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import ru.ccfit.nsu.navigator.dataservice.entity.correction.*;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.Machine;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineParams;
-import ru.ccfit.nsu.navigator.dataservice.exception.parsing.CrmParsingException;
-import ru.ccfit.nsu.navigator.dataservice.parser.common.model.MachineData;
-import ru.ccfit.nsu.navigator.dataservice.parser.common.model.PicketPosition;
-import ru.ccfit.nsu.navigator.dataservice.parser.common.model.SurveyFlags;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.marker.MarkerData;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.track.TrackData;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.track.TrackPosition;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.CorrectionParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.*;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.SurveyParser;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
 import ru.ccfit.nsu.navigator.dataservice.repository.correction.*;
 
 import java.io.InputStream;
@@ -82,9 +76,9 @@ class CorrectionPersistenceServiceTest {
 		);
 	}
 
+	// Проверка сохранения реального файла CRM с калибровками и данными фрагмента
 	@Test
-	void shouldSaveConsistentRealPairWithHardwareCalibrationsAndFragmentData() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv2.srv"));
+	void shouldSaveRealCorrectionWithHardwareCalibrationsAndFragmentData() throws Exception {
 		CrmCorrection correction = new CorrectionParser().parse(loadResource("/crm/crm2.crm"));
 
 		Machine machine = mock(Machine.class);
@@ -97,7 +91,7 @@ class CorrectionPersistenceServiceTest {
 			return saved;
 		});
 
-		service.save(10L, survey, correction);
+		service.save(10L, correction);
 
 		ArgumentCaptor<Correction> correctionCaptor = ArgumentCaptor.forClass(Correction.class);
 		verify(correctionRepository).saveAndFlush(correctionCaptor.capture());
@@ -131,9 +125,9 @@ class CorrectionPersistenceServiceTest {
 		verifyNoInteractions(markerRepository, rfidRepository);
 	}
 
+	// Проверка сохранения четвёртого реального файла выправки
 	@Test
-	void shouldSaveFourthRealPair() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv4.srv"));
+	void shouldSaveFourthRealCorrection() throws Exception {
 		CrmCorrection correction = new CorrectionParser().parse(loadResource("/crm/crm4.crm"));
 
 		Machine machine = mock(Machine.class);
@@ -146,15 +140,15 @@ class CorrectionPersistenceServiceTest {
 			return saved;
 		});
 
-		service.save(40L, survey, correction);
+		service.save(40L, correction);
 
 		verify(pruCycleRepository).saveAll(cycleListCaptor.capture());
 		assertEquals(1355, cycleListCaptor.getValue().size());
 	}
 
+	// Проверка пропуска таблицы аппаратуры для версии 0x0501 и сохранения маркеров и RFID
 	@Test
 	void shouldSkipHardwareForVersion0501AndSaveMarkersAndRfids() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv2.srv"));
 		CrmCorrection base = new CorrectionParser().parse(loadResource("/crm/crm2.crm"));
 
 		Machine machine = mock(Machine.class);
@@ -202,7 +196,7 @@ class CorrectionPersistenceServiceTest {
 				List.of(new CrmFragment(legacyHeader, legacyData))
 		);
 
-		service.save(50L, survey, legacyCorrection);
+		service.save(50L, legacyCorrection);
 
 		verifyNoInteractions(hardwareRepository);
 		verify(markerRepository).saveAll(markerListCaptor.capture());
@@ -211,103 +205,9 @@ class CorrectionPersistenceServiceTest {
 		assertEquals(1, rfidListCaptor.getValue().size());
 	}
 
+	// Проверка сохранения изменённых границ пикетажа участка
 	@Test
-	void shouldRejectWorkMismatchesAndInvalidDbConstraints() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv2.srv"));
-		CrmCorrection base = new CorrectionParser().parse(loadResource("/crm/crm2.crm"));
-		CrmHeader h = base.header();
-
-		// Несовпадение шага расчёта
-		CrmHeader badStepSize = new CrmHeader(
-				h.signature(), h.version(), h.correctionTime(), h.machine(), h.flags(),
-				h.channelMask(), h.stepSizeMm() + 1, h.stepCount(), h.fragmentCount(),
-				h.rfidCount(), h.track(), h.paddingBytes()
-		);
-		assertThrows(CrmParsingException.class, () ->
-				service.save(1L, survey, new CrmCorrection(badStepSize, base.fragments())));
-
-		// Несовпадение числа шагов
-		CrmHeader badStepCount = new CrmHeader(
-				h.signature(), h.version(), h.correctionTime(), h.machine(), h.flags(),
-				h.channelMask(), h.stepSizeMm(), h.stepCount() + 1, h.fragmentCount(),
-				h.rfidCount(), h.track(), h.paddingBytes()
-		);
-		assertThrows(CrmParsingException.class, () ->
-				service.save(1L, survey, new CrmCorrection(badStepCount, base.fragments())));
-
-		// Несовпадение машины во фрагменте
-		CrmFragment baseFrag = base.fragments().getFirst();
-		CrmFragmentHeader fh = baseFrag.header();
-		MachineData wrongMachine = new MachineData(
-				fh.machine().rawType(), fh.machine().machineType(), fh.machine().singleCableCorrection(),
-				fh.machine().name(), fh.machine().number() + 1,
-				fh.machine().continuousCorrection(), fh.machine().profileEnabled(),
-				fh.machine().planeSatellite(), fh.machine().tampingSleepers(),
-				fh.machine().alignmentArms(), fh.machine().levelingArms(),
-				fh.machine().trolleyArms(), fh.machine().gaugeWidth()
-		);
-		CrmFragmentHeader wrongFragHeader = new CrmFragmentHeader(
-				wrongMachine, fh.startTime(), fh.endTime(),
-				fh.startPicket(), fh.endPicket(),
-				fh.startPosStepTenths(), fh.endPosStepTenths(),
-				fh.flags(), fh.channelMask(), fh.stepSizeMm(), fh.stepCount(),
-				fh.cycleCount(), fh.markerCount(), fh.rfidCount(), fh.controlPointCount(),
-				fh.reservedXxxxCount(), fh.reserved0(), fh.blockSize(),
-				fh.software(), fh.operatorText(), fh.hasExtendedMetadata(),
-				fh.remarkMask(), fh.startElementType(), fh.endElementType(),
-				fh.hardwareMnk(), fh.hardwareSystem(), fh.hardwareRfid(), fh.hardwareRfb(),
-				fh.stepCalibration(), fh.aoutCalibrations(), fh.ainCalibrations(), fh.reservedTail()
-		);
-		assertThrows(CrmParsingException.class, () ->
-				service.save(1L, survey, new CrmCorrection(
-						h, List.of(new CrmFragment(wrongFragHeader, baseFrag.data())))));
-
-		// Запрещённое значение Press = 2
-		SurveyFlags badPressFlags = new SurveyFlags(
-				h.flags().againstPicketage(), h.flags().movingBackward(), 2,
-				h.flags().shortChord(), h.flags().intertrackSpace(),
-				h.flags().markerAtFront(), h.flags().dlsEnabled(), h.flags().reservedFlags()
-		);
-		CrmHeader badPressHeader = new CrmHeader(
-				h.signature(), h.version(), h.correctionTime(), h.machine(), badPressFlags,
-				h.channelMask(), h.stepSizeMm(), h.stepCount(), h.fragmentCount(),
-				h.rfidCount(), h.track(), h.paddingBytes()
-		);
-		assertThrows(CrmParsingException.class, () ->
-				service.save(1L, survey, new CrmCorrection(badPressHeader, base.fragments())));
-
-		// Выход пикета фрагмента за границы 0..9
-		CrmFragmentHeader badPicketHeader = new CrmFragmentHeader(
-				fh.machine(), fh.startTime(), fh.endTime(),
-				new PicketPosition(158, 10, 0.0f), fh.endPicket(),
-				fh.startPosStepTenths(), fh.endPosStepTenths(),
-				fh.flags(), fh.channelMask(), fh.stepSizeMm(), fh.stepCount(),
-				fh.cycleCount(), fh.markerCount(), fh.rfidCount(), fh.controlPointCount(),
-				fh.reservedXxxxCount(), fh.reserved0(), fh.blockSize(),
-				fh.software(), fh.operatorText(), fh.hasExtendedMetadata(),
-				fh.remarkMask(), fh.startElementType(), fh.endElementType(),
-				fh.hardwareMnk(), fh.hardwareSystem(), fh.hardwareRfid(), fh.hardwareRfb(),
-				fh.stepCalibration(), fh.aoutCalibrations(), fh.ainCalibrations(), fh.reservedTail()
-		);
-		assertThrows(CrmParsingException.class, () ->
-				service.save(1L, survey, new CrmCorrection(
-						h, List.of(new CrmFragment(badPicketHeader, baseFrag.data())))));
-
-		verifyNoInteractions(hardwareRepository, channelRepository, pruCycleRepository);
-	}
-
-	private byte[] loadResource(String path) throws Exception {
-		try (InputStream input = getClass().getResourceAsStream(path)) {
-			if (input == null) {
-				throw new IllegalStateException("Test file not found: " + path);
-			}
-			return input.readAllBytes();
-		}
-	}
-
-	@Test
-	void shouldAllowDifferentPicketBoundsAndRejectMismatchedTrackMetadata() throws Exception {
-		SrvSurvey survey = new SurveyParser().parse(loadResource("/srv/srv2.srv"));
+	void shouldSaveCorrectionTrackBounds() throws Exception {
 		CrmCorrection base = new CorrectionParser().parse(loadResource("/crm/crm2.crm"));
 
 		Machine machine = mock(Machine.class);
@@ -342,33 +242,19 @@ class CorrectionPersistenceServiceTest {
 				h.rfidCount(), differentBoundsTrack, h.paddingBytes()
 		);
 
-		service.save(60L, survey, new CrmCorrection(differentBoundsHeader, base.fragments()));
+		service.save(60L, new CrmCorrection(differentBoundsHeader, base.fragments()));
 
 		ArgumentCaptor<Correction> correctionCaptor = ArgumentCaptor.forClass(Correction.class);
 		verify(correctionRepository).saveAndFlush(correctionCaptor.capture());
 		assertEquals((short) (t.begin().meters() + 10), correctionCaptor.getValue().getStartM());
+	}
 
-		TrackData mismatchedMetadataTrack = new TrackData(
-				"99",
-				t.begin(),
-				t.end(),
-				t.administrativeCode(),
-				t.railway(),
-				t.direction(),
-				t.mainTrack(),
-				t.peregon(),
-				t.station1(),
-				t.stationPosition1(),
-				t.station2(),
-				t.stationPosition2()
-		);
-		CrmHeader mismatchedHeader = new CrmHeader(
-				h.signature(), h.version(), h.correctionTime(), h.machine(), h.flags(),
-				h.channelMask(), h.stepSizeMm(), h.stepCount(), h.fragmentCount(),
-				h.rfidCount(), mismatchedMetadataTrack, h.paddingBytes()
-		);
-
-		assertThrows(CrmParsingException.class, () ->
-				service.save(60L, survey, new CrmCorrection(mismatchedHeader, base.fragments())));
+	private byte[] loadResource(String path) throws Exception {
+		try (InputStream input = getClass().getResourceAsStream(path)) {
+			if (input == null) {
+				throw new IllegalStateException("Test file not found: " + path);
+			}
+			return input.readAllBytes();
+		}
 	}
 }

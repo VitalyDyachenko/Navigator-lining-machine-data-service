@@ -7,9 +7,7 @@ import ru.ccfit.nsu.navigator.dataservice.entity.calculation.CalculationChannel;
 import ru.ccfit.nsu.navigator.dataservice.entity.calculation.CalculationOtvod;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.Machine;
 import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineParams;
-import ru.ccfit.nsu.navigator.dataservice.exception.parsing.PrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.ChannelInfo;
-import ru.ccfit.nsu.navigator.dataservice.parser.common.model.MachineData;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.track.TrackData;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.PrmChannelDataParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCalculation;
@@ -21,8 +19,6 @@ import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmFlags;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmHeader;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmOtvod;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmSetup;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvHeader;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
 import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationCdtPointRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationChannelRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationOtvodRepository;
@@ -31,7 +27,6 @@ import ru.ccfit.nsu.navigator.dataservice.repository.calculation.CalculationRepo
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @Service
 public class CalculationPersistenceService {
@@ -39,9 +34,6 @@ public class CalculationPersistenceService {
 	private static final int MASK_PLANE = 0x01;
 	private static final int MASK_LEVEL = 0x02;
 	private static final int MASK_PROFILE = 0x04;
-	private static final int MAX_PHYSICAL_TYPE_ID = 5;
-	private static final int MAX_OTVOD_MODE_ID = 4;
-	private static final int MAX_OTVOD_SOURCE_ID = 3;
 
 	private final CalculationRepository calculationRepository;
 	private final CalculationChannelRepository channelRepository;
@@ -67,10 +59,8 @@ public class CalculationPersistenceService {
 		this.geoCoordinatePersistenceService = geoCoordinatePersistenceService;
 	}
 
-	// Сохранение проекта с предварительной кросс-валидацией относительно съёмки
-	public void save(Long workId, SrvSurvey survey, PrmCalculation calculation) {
-		validateConsistency(survey, calculation);
-
+	// Сохранение проекта в БД по идентификатору работы
+	public void save(Long workId, PrmCalculation calculation) {
 		PrmHeader header = calculation.header();
 		Machine machine = machinePersistenceService.getOrCreateMachine(header.machine());
 		MachineParams params = machinePersistenceService.getOrCreateMachineParams(
@@ -84,65 +74,7 @@ public class CalculationPersistenceService {
 		geoCoordinatePersistenceService.save(workId, true, calculation.geoCoordinates());
 	}
 
-	// Сверка общих структур между файлами съёмки и проекта
-	public void validateConsistency(SrvSurvey survey, PrmCalculation calculation) {
-		SrvHeader srv = survey.header();
-		PrmHeader prm = calculation.header();
-
-		if (prm.stepSizeMm() != srv.stepSizeMm()) {
-			throw new PrmParsingException(
-					"Step size mismatch with SRV: PRM=" + prm.stepSizeMm()
-							+ ", SRV=" + srv.stepSizeMm()
-			);
-		}
-
-		if (prm.stepCount() != srv.stepCount()) {
-			throw new PrmParsingException(
-					"Step count mismatch with SRV: PRM=" + prm.stepCount()
-							+ ", SRV=" + srv.stepCount()
-			);
-		}
-
-		if (prm.surveyTime() != null && !prm.surveyTime().equals(srv.surveyTime())) {
-			throw new PrmParsingException(
-					"Survey time mismatch with SRV: PRM=" + prm.surveyTime()
-							+ ", SRV=" + srv.surveyTime()
-			);
-		}
-
-		validateMachineIdentity(srv.machine(), prm.machine());
-		validateTrackConsistency(srv.track(), prm.track());
-	}
-
-	private void validateMachineIdentity(MachineData srvMachine, MachineData prmMachine) {
-		if (srvMachine.machineType() != prmMachine.machineType()
-				|| srvMachine.singleCableCorrection() != prmMachine.singleCableCorrection()
-				|| srvMachine.number() != prmMachine.number()
-				|| !Objects.equals(srvMachine.name(), prmMachine.name())) {
-			throw new PrmParsingException(
-					"Machine identity mismatch with SRV: PRM=" + formatMachineIdentity(prmMachine)
-							+ ", SRV=" + formatMachineIdentity(srvMachine)
-			);
-		}
-	}
-
-	private String formatMachineIdentity(MachineData machine) {
-		return "{type=" + machine.machineType()
-				+ ", singleCable=" + machine.singleCableCorrection()
-				+ ", number=" + machine.number()
-				+ ", name='" + machine.name() + "'}";
-	}
-
-	private void validateTrackConsistency(TrackData srvTrack, TrackData prmTrack) {
-		srvTrack.findMetadataMismatch(prmTrack).ifPresent(mismatch -> {
-			throw new PrmParsingException("Track metadata mismatch with SRV: " + mismatch);
-		});
-	}
-
 	private void saveCalculation(Long workId, MachineParams params, PrmHeader header) {
-		if (header.calculationTime() == null) {
-			throw new PrmParsingException("Missing PRM calculationTime");
-		}
 		TrackData track = header.track();
 		Calculation entity = new Calculation(
 				workId,
@@ -160,7 +92,6 @@ public class CalculationPersistenceService {
 		);
 
 		PrmFlags flags = header.flags();
-		validatePressValue(flags.press(), "header");
 		entity.setFlags(
 				flags.againstPicketage(),
 				flags.movingBackward(),
@@ -182,10 +113,6 @@ public class CalculationPersistenceService {
 		);
 
 		PrmExtraExit extraExit = header.extraExit();
-		validatePressValue(extraExit.press(), "extraExit");
-		if (extraExit.status() < 0 || extraExit.status() > 3) {
-			throw new PrmParsingException("Unsupported ExtraEXIT status: " + extraExit.status());
-		}
 		entity.setExtraExit(
 				extraExit.machinePos(),
 				extraExit.planeFrontPos(),
@@ -212,12 +139,6 @@ public class CalculationPersistenceService {
 		calculationRepository.saveAndFlush(entity);
 	}
 
-	private void validatePressValue(int press, String source) {
-		if (press == 2 || press < 0 || press > 3) {
-			throw new PrmParsingException("Unsupported " + source + " press value: " + press);
-		}
-	}
-
 	private void saveChannels(
 			Long workId,
 			PrmHeader header,
@@ -232,17 +153,9 @@ public class CalculationPersistenceService {
 
 		for (Map.Entry<Integer, byte[]> entry : source.entrySet()) {
 			int index = entry.getKey();
-			if (index < 0 || index >= info.length || index > 15) {
-				throw new PrmParsingException("Invalid channel index: " + index);
-			}
 
 			// Нормализация типов и масштаба для старого формата и нулевого Scale
 			ChannelInfo normalized = channelDataParser.resolveEffectiveInfo(info[index]);
-			if (normalized.physicalType() < 0 || normalized.physicalType() > MAX_PHYSICAL_TYPE_ID) {
-				throw new PrmParsingException(
-						"Unsupported channel physical type: " + normalized.physicalType()
-				);
-			}
 
 			channels.add(new CalculationChannel(
 					workId,
@@ -265,19 +178,7 @@ public class CalculationPersistenceService {
 		List<CalculationOtvod> otvods = new ArrayList<>(source.size());
 
 		for (int i = 0; i < source.size(); i++) {
-
 			PrmOtvod item = source.get(i);
-
-			if (item.creationTime() == null) {
-				throw new PrmParsingException("Missing PRM otvod[" + i + "] creationTime");
-			}
-			if (item.mode() < 0 || item.mode() > MAX_OTVOD_MODE_ID) {
-				throw new PrmParsingException("Unsupported otvod mode: " + item.mode());
-			}
-			if (item.source() < 0 || item.source() > MAX_OTVOD_SOURCE_ID) {
-				throw new PrmParsingException("Unsupported otvod source: " + item.source());
-			}
-
 			int mask = item.geometryMask();
 			otvods.add(new CalculationOtvod(
 					workId,
