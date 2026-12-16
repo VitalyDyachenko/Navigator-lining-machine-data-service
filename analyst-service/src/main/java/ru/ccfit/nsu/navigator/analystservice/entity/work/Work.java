@@ -16,8 +16,6 @@ import java.time.Instant;
 @Table(name = "works")
 public class Work {
 
-	private static final BigDecimal MAX_MARK = new BigDecimal("10.00");
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -28,8 +26,14 @@ public class Work {
 	@Column(name = "status", nullable = false, length = 16)
 	private WorkStatus status;
 
-	@Column(name = "mark", precision = 4, scale = 2)
+	@Column(name = "mark", precision = 12, scale = 4)
 	private BigDecimal mark;
+
+	@Column(name = "alignment_rms_mm", precision = 12, scale = 4)
+	private BigDecimal alignmentRmsMm;
+
+	@Column(name = "level_rms_mm", precision = 12, scale = 4)
+	private BigDecimal levelRmsMm;
 
 	@Column(name = "status_description", columnDefinition = "text")
 	private String statusDescription;

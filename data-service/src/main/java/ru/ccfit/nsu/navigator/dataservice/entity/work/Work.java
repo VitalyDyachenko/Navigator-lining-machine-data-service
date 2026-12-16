@@ -109,6 +109,9 @@ public class Work {
         this.status = WorkStatus.DONE;
         this.mark = mark.setScale(2, RoundingMode.HALF_UP);
         this.statusDescription = null;
+        this.alignmentRmsMm = alignment;
+        this.levelRmsMm = level;
+        this.mark = selectWorstRms(alignment, level);
     }
 
     // Перевод работы в ошибочное состояние с описанием причины
@@ -119,6 +122,9 @@ public class Work {
         this.status = WorkStatus.ERROR;
         this.mark = null;
         this.statusDescription = statusDescription;
+        this.mark = null;
+        this.alignmentRmsMm = null;
+        this.levelRmsMm = null;
     }
 
     public Long getId() {
@@ -143,5 +149,20 @@ public class Work {
 
     public boolean isPendingAnalysis() {
         return status == WorkStatus.ANALYZING;
+    }
+    // Временная общая оценка по худшему показателю
+    private static BigDecimal selectWorstRms(
+            BigDecimal alignment,
+            BigDecimal level
+    ) {
+        if (alignment == null) {
+            return level;
+        }
+
+        if (level == null) {
+            return alignment;
+        }
+
+        return alignment.max(level);
     }
 }

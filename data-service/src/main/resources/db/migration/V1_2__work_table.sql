@@ -15,6 +15,7 @@ CREATE TABLE works
     upload_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     status VARCHAR(16) NOT NULL DEFAULT 'analyzing',
+    mark NUMERIC(12, 4),
     alignment_rms_mm NUMERIC(12, 4),
     level_rms_mm NUMERIC(12, 4),
     status_description TEXT,
@@ -25,15 +26,25 @@ CREATE TABLE works
     CONSTRAINT chk_works_status
         CHECK (status IN ('analyzing', 'done', 'error')),
 
-    CONSTRAINT chk_works_mark_range
-        CHECK (mark IS NULL OR (mark >= 0.00 AND mark <= 10.00)),
-
-    CONSTRAINT chk_works_mark_by_status
+    CONSTRAINT chk_works_rms_range
         CHECK (
-            (status = 'done' AND mark IS NOT NULL)
-                OR (status <> 'done' AND mark IS NULL)
+            (alignment_rms_mm IS NULL OR alignment_rms_mm >= 0)
+                AND
+            (level_rms_mm IS NULL OR level_rms_mm >= 0)
             ),
 
+    CONSTRAINT chk_works_mark_consistency
+        CHECK (
+            mark IS NOT DISTINCT FROM
+            GREATEST(alignment_rms_mm, level_rms_mm)
+),
+
+CONSTRAINT chk_works_mark_by_status
+    CHECK (
+        (status = 'done' AND mark IS NOT NULL)
+        OR
+        (status <> 'done' AND mark IS NULL)
+    ),
     CONSTRAINT chk_works_status_description_by_status
         CHECK (
             (status = 'error' AND status_description IS NOT NULL)
