@@ -1,0 +1,100 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: navigator-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-navigator}
+      POSTGRES_USER: ${DB_USERNAME:-navigator}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-navigator}
+    ports:
+      - "${DB_DOCKER_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-navigator} -d ${DB_NAME:-navigator}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: navigator-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-navigator}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-navigator}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  data-service:
+    build:
+      context: .
+      dockerfile: data-service/Dockerfile
+    container_name: navigator-data-service
+    profiles: ["app"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-navigator}
+      DB_USERNAME: ${DB_USERNAME:-navigator}
+      DB_PASSWORD: ${DB_PASSWORD:-navigator}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-navigator}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-navigator}
+    ports:
+      - "${DATA_SERVER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  analyst-service:
+    build:
+      context: .
+      dockerfile: analyst-service/Dockerfile
+    container_name: navigator-analyst-service
+    profiles: ["app"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      data-service:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-navigator}
+      DB_USERNAME: ${DB_USERNAME:-navigator}
+      DB_PASSWORD: ${DB_PASSWORD:-navigator}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-navigator}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-navigator}
+    ports:
+      - "${ANALYST_SERVER_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
