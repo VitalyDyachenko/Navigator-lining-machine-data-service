@@ -5,6 +5,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
 
 @Repository
 public class AnalysisDataRepository {
@@ -99,6 +101,42 @@ public class AnalysisDataRepository {
                 ),
                 channelIndex,
                 workId
+        );
+    }
+
+    public Map<Long, byte[]> findRecordedProjectChannels(
+            Long workId,
+            int projectChannelIndex
+    ) {
+        if (projectChannelIndex < 0 || projectChannelIndex > 7) {
+            throw new IllegalArgumentException("Invalid project channel: " + projectChannelIndex);
+        }
+
+        String sql = """
+            SELECT cf.id AS fragment_id, cfc.data
+            FROM correction_fragment cf
+            JOIN correction_fragment_channel cfc
+                ON cfc.fragment_id = cf.id
+            WHERE cf.work_id = ?
+              AND cfc.channel_index = ?
+            """;
+
+        return jdbcTemplate.query(
+                sql,
+                rs -> {
+                    Map<Long, byte[]> channels = new HashMap<>();
+
+                    while (rs.next()) {
+                        channels.put(
+                                rs.getLong("fragment_id"),
+                                rs.getBytes("data")
+                        );
+                    }
+
+                    return channels;
+                },
+                workId,
+                projectChannelIndex + 8
         );
     }
 

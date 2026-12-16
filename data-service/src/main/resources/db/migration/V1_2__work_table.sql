@@ -15,7 +15,8 @@ CREATE TABLE works
     upload_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     status VARCHAR(16) NOT NULL DEFAULT 'analyzing',
-    mark NUMERIC(4, 2),
+    alignment_rms_mm NUMERIC(12, 4),
+    level_rms_mm NUMERIC(12, 4),
     status_description TEXT,
 
     FOREIGN KEY (machine_name, machine_number)
