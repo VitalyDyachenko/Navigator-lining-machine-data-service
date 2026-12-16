@@ -1,5 +1,6 @@
 package ru.ccfit.nsu.navigator.dataservice.parser.crm;
 
+import org.springframework.stereotype.Component;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.CrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.BinaryReader;
 import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
@@ -11,6 +12,8 @@ import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmHeader;
 import java.util.ArrayList;
 import java.util.List;
 
+// Разбор двоичного файла истории выправки CRM
+@Component
 public class CorrectionParser {
 
 	// Полный разбор двоичного файла истории выправки

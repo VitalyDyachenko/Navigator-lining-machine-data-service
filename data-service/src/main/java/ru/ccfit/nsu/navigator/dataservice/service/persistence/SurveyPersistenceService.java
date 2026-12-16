@@ -6,7 +6,6 @@ import ru.ccfit.nsu.navigator.dataservice.entity.machine.MachineParams;
 import ru.ccfit.nsu.navigator.dataservice.entity.railway.*;
 import ru.ccfit.nsu.navigator.dataservice.entity.survey.Survey;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.Work;
-import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.MachineData;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.SurveyFlags;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.track.StationPositionData;
@@ -58,8 +57,6 @@ public class SurveyPersistenceService {
         MachineParams params = machinePersistenceService.getOrCreateMachineParams(machine, sourceMachine);
 
         TrackData track = header.track();
-        validateTrackReferences(track);
-
         Railway railway = railwayPersistenceService.getOrCreateRailway(track.railway());
         Direction direction = railwayPersistenceService.getOrCreateDirection(
                 track.direction(), railway
@@ -93,81 +90,12 @@ public class SurveyPersistenceService {
         return work.getId();
     }
 
-    private void validateTrackReferences(TrackData track) {
-        int directionId = track.direction().sourceId();
-
-        if (track.mainTrack().directionSourceId() != 0
-                && track.mainTrack().directionSourceId() != directionId) {
-            throw new SrvParsingException(
-                    "Inconsistent railway references in SRV: mainTrack.directionSourceId="
-                            + track.mainTrack().directionSourceId()
-                            + " does not match direction.sourceId=" + directionId
-            );
-        }
-
-        if (track.peregon().directionSourceId() != directionId) {
-            throw new SrvParsingException(
-                    "Inconsistent railway references in SRV: peregon.directionSourceId="
-                            + track.peregon().directionSourceId()
-                            + " does not match direction.sourceId=" + directionId
-            );
-        }
-
-        if (track.peregon().startStationSourceId() != track.station1().sourceId()) {
-            throw new SrvParsingException(
-                    "Inconsistent railway references in SRV: peregon.startStationSourceId="
-                            + track.peregon().startStationSourceId()
-                            + " does not match station1.sourceId=" + track.station1().sourceId()
-            );
-        }
-
-        if (track.peregon().endStationSourceId() != track.station2().sourceId()) {
-            throw new SrvParsingException(
-                    "Inconsistent railway references in SRV: peregon.endStationSourceId="
-                            + track.peregon().endStationSourceId()
-                            + " does not match station2.sourceId=" + track.station2().sourceId()
-            );
-        }
-
-        validateStationPositionReferences(
-                track.stationPosition1(),
-                track.station1().sourceId(),
-                track.mainTrack().sourceId(),
-                "STANKM1"
-        );
-
-        validateStationPositionReferences(
-                track.stationPosition2(),
-                track.station2().sourceId(),
-                track.mainTrack().sourceId(),
-                "STANKM2"
-        );
-    }
-
-    private void validateStationPositionReferences(
-            StationPositionData position,
-            int expectedStationSourceId,
-            int expectedMainTrackSourceId,
-            String positionName
+    private Work saveWork(
+            SrvHeader header,
+            Machine machine,
+            MainTrack mainTrack,
+            Peregon peregon
     ) {
-        if (position.stationSourceId() != expectedStationSourceId) {
-            throw new SrvParsingException(
-                    positionName + ": station source ID mismatch (actual="
-                            + position.stationSourceId()
-                            + ", expected=" + expectedStationSourceId + ")"
-            );
-        }
-
-        if (position.mainTrackSourceId() != expectedMainTrackSourceId) {
-            throw new SrvParsingException(
-                    positionName + ": main track source ID mismatch (actual="
-                            + position.mainTrackSourceId()
-                            + ", expected=" + expectedMainTrackSourceId + ")"
-            );
-        }
-    }
-    private Work saveWork(SrvHeader header, Machine machine,
-                          MainTrack mainTrack, Peregon peregon) {
         TrackData track = header.track();
         Work work = Work.createPending();
 
@@ -182,9 +110,6 @@ public class SurveyPersistenceService {
     }
 
     private void saveSurvey(Work work, MachineParams params, SrvHeader header) {
-        if (header.surveyTime() == null) {
-            throw new SrvParsingException("Missing SRV surveyTime");
-        }
         TrackData track = header.track();
         Survey survey = new Survey(
                 work.getId(), params, (short) header.version(),
@@ -203,10 +128,6 @@ public class SurveyPersistenceService {
 
     private void setSurveyFlags(Survey survey, SurveyFlags flags) {
         int press = flags.press();
-
-        if (press == 2) {
-            throw new SrvParsingException("Unsupported press value: " + press);
-        }
 
         survey.setFlags(
                 flags.againstPicketage(),

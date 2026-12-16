@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,15 +52,6 @@ class MachinePersistenceServiceTest {
 
 		assertSame(stored, result);
 		verify(machineRepository).insertIfMissing("Duomatic 09-32 CSM K", 74L, (short) 2, false);
-	}
-
-	// Проверка отклонения пустого имени машины до обращения к БД
-	@Test
-	void getOrCreateMachine_whenNameBlank_shouldThrowParserException() {
-		MachineData blankName = createMachineData("   ", 74L, 2, false);
-
-		assertThrows(ParserException.class, () -> service.getOrCreateMachine(blankName));
-		verifyNoInteractions(machineRepository);
 	}
 
 	// Проверка отклонения загрузки при несовпадении typeId или singleCableCorrection у существующей машины

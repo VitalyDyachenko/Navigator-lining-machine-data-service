@@ -1,60 +1,65 @@
-
 package ru.ccfit.nsu.navigator.dataservice.parser.srv;
 
+import org.springframework.stereotype.Component;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.BinaryReader;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.GeoCoordinateParser;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.MarkerParser;
-import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.*;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.marker.MarkerData;
+import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvHeader;
+import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
+import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvVpiData;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.rfid.SrvRfid;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.vpiH.SrvVpiHeader;
 
 import java.util.List;
 import java.util.Map;
 
+// Разбор двоичного файла съёмки SRV
+@Component
 public class SurveyParser {
 
     public SrvSurvey parse(byte[] fileData) {
         BinaryReader reader = new BinaryReader(fileData, SrvParsingException::new);
 
-        // tsHEADER_SURVEY — заголовок съёмки.
+        // Заголовок съёмки tsHEADER_SURVEY
         SrvHeader header = new SrvHeaderParser().parse(reader);
 
-        // tsVPI_H — счётчики объектов ВПИ.
+        // Счётчики объектов ВПИ tsVPI_H
         SrvVpiHeader vpiHeader = header.vpi();
 
-        // tsDATA.Buff — данные каналов по MaskCH и CntSTEP.
+        // Данные каналов tsDATA.Buff по MaskCH и CntSTEP
         Map<Integer, byte[]> channelData =
                 new SrvChannelDataParser().parse(reader, header);
 
-        // tsMARKER — CntMARKER маркеров съёмки.
+        // Маркеры съёмки tsMARKER
         List<MarkerData> markers = new MarkerParser().parse(
                 reader,
                 header.markerCount(),
                 header.stepCount()
         );
-        // tsRFID — CntRFID меток.
+
+        // Метки RFID tsRFID
         List<SrvRfid> rfids = new SrvRfidParser().parse(
                 reader,
                 header.rfidCount()
         );
 
-        // tsVPI_D — внешние данные вагона-путеизмерителя.
+        // Внешние данные вагона-путеизмерителя tsVPI_D
         SrvVpiDataParser vpiParser = new SrvVpiDataParser();
 
         SrvVpiData vpiData = new SrvVpiData(
-                vpiParser.parseFragment(reader, vpiHeader.fragmentCount()),       // Frag
-                vpiParser.parsePosts(reader, vpiHeader.postCount()),             // Post
-                vpiParser.parseSwitches(reader, vpiHeader.switchCount()),        // Switch
-                vpiParser.parseBuilds(reader, vpiHeader.buildCount()),           // Build
-                vpiParser.parseSpeeds(reader, vpiHeader.speedCount()),           // Speed
-                vpiParser.parseThreads(reader, vpiHeader.threadCount()),         // Thread
-                vpiParser.parseElevations(reader, vpiHeader.elevationCount()),    // Urov
-                vpiParser.parseCurves(reader, vpiHeader.curveCount()),           // Curve
-                vpiParser.parseDefects(reader, vpiHeader.defectCount()),         // Defect
-                vpiParser.parseGabarits(reader, vpiHeader.gabaritCount()),       // Gabarit
-                new GeoCoordinateParser().parse(reader, vpiHeader.geoCoordCount()) // GeoCoords
+                vpiParser.parseFragment(reader, vpiHeader.fragmentCount()),
+                vpiParser.parsePosts(reader, vpiHeader.postCount()),
+                vpiParser.parseSwitches(reader, vpiHeader.switchCount()),
+                vpiParser.parseBuilds(reader, vpiHeader.buildCount()),
+                vpiParser.parseSpeeds(reader, vpiHeader.speedCount()),
+                vpiParser.parseThreads(reader, vpiHeader.threadCount()),
+                vpiParser.parseElevations(reader, vpiHeader.elevationCount()),
+                vpiParser.parseCurves(reader, vpiHeader.curveCount()),
+                vpiParser.parseDefects(reader, vpiHeader.defectCount()),
+                vpiParser.parseGabarits(reader, vpiHeader.gabaritCount()),
+                new GeoCoordinateParser().parse(reader, vpiHeader.geoCoordCount())
         );
 
         if (reader.remaining() != 0) {
