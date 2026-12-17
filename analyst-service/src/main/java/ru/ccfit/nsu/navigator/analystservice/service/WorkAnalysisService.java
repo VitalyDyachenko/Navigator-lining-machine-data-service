@@ -8,7 +8,6 @@ import ru.ccfit.nsu.navigator.analystservice.analyzer.WorkAnalyzer;
 import ru.ccfit.nsu.navigator.analystservice.entity.work.Work;
 import ru.ccfit.nsu.navigator.analystservice.repository.WorkRepository;
 
-import java.math.BigDecimal;
 
 // Сервис транзакционной обработки задачи анализа работы
 @Service
@@ -35,9 +34,21 @@ public class WorkAnalysisService {
 			return;
 		}
 
-		BigDecimal mark = workAnalyzer.analyze(workId);
-		work.completeAnalysis(mark);
+		var result = workAnalyzer.analyze(workId);
+
+		work.completeAnalysis(
+				result.alignmentRmsMm(),
+				result.levelRmsMm()
+		);
+
 		workRepository.save(work);
-		log.info("Completed work analysis: workId={}, mark={}", workId, work.getMark());
+
+		log.info(
+				"Completed work analysis: workId={}, alignmentRmsMm={}, levelRmsMm={}, mark={}",
+				workId,
+				work.getAlignmentRmsMm(),
+				work.getLevelRmsMm(),
+				work.getMark()
+		);
 	}
 }
