@@ -13,12 +13,13 @@ import java.util.List;
 import java.util.Optional;
 
 public interface WorkRepository extends JpaRepository<Work, Long>, WorkRepositoryCustom {
-	// Выборка статуса, описания и оценки работы без загрузки связанных сущностей
+	// Выборка статуса, описания и оценок работы без загрузки связанных сущностей
 	@Query("""
 			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkEvaluationResponse(
 				w.status,
 				w.statusDescription,
-				w.mark
+				w.alignmentRmsMm,
+				w.levelRmsMm
 			)
 			FROM Work w
 			WHERE w.id = :id

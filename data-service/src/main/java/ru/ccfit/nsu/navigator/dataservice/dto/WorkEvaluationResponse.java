@@ -9,5 +9,6 @@ import java.math.BigDecimal;
 public record WorkEvaluationResponse(
 		WorkStatus status,
 		String statusDescription,
-		BigDecimal mark
+		BigDecimal alignmentRmsMm,
+		BigDecimal levelRmsMm
 ) {}

@@ -7,7 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
-import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
@@ -44,7 +44,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			       w.track_number,
 			       frag.total_millimeters,
 			       frag.total_seconds,
-			       w.mark
+			       w.alignment_rms_mm,
+			       w.level_rms_mm
 			""";
 
 	private static final String WORKS_COUNT_FROM = """
@@ -72,8 +73,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				w.id,
 				wf.filename,
 				w.status,
-				w.statusDescription,
-				w.mark
+				w.statusDescription
 			)
 			""";
 
@@ -85,7 +85,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 	private static final String MACHINE_STATS_SUMMARY_SELECT = """
 			SELECT COUNT(w.id),
 			       COALESCE(SUM(CAST(w.step_count AS NUMERIC) * w.step_size_mm), 0),
-			       AVG(w.mark)
+			       AVG(w.alignment_rms_mm),
+			       AVG(w.level_rms_mm)
 			FROM works w
 			JOIN correction c ON c.work_id = w.id
 			""";
@@ -119,7 +120,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			Long machineNumber,
 			String peregonName,
 			String trackNumber,
-			MarkSortDirection markSort,
+			SortDirection alignmentRmsMmSort,
+			SortDirection levelRmsMmSort,
 			Pageable pageable
 	) {
 		String whereClause = buildDoneWorksWhereClause(
@@ -147,7 +149,10 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			return new PageImpl<>(List.of(), pageable, totalElements);
 		}
 
-		String dataSql = WORKS_DATA_SELECT + WORKS_DATA_FROM + whereClause + resolveOrderByClause(markSort);
+		String dataSql = WORKS_DATA_SELECT
+				+ WORKS_DATA_FROM
+				+ whereClause
+				+ resolveOrderByClause(alignmentRmsMmSort, levelRmsMmSort);
 		Query dataQuery = entityManager.createNativeQuery(dataSql);
 		bindDoneWorksParameters(
 				dataQuery,
@@ -223,11 +228,12 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 
 		long totalWorks = toLong(summaryRow[0]);
 		if (totalWorks == 0L) {
-			return new MachineStatisticsData(0L, BigDecimal.ZERO, BigDecimal.ZERO, null, List.of());
+			return new MachineStatisticsData(0L, BigDecimal.ZERO, BigDecimal.ZERO, null, null, List.of());
 		}
 
 		BigDecimal totalMillimeters = toBigDecimal(summaryRow[1]);
-		BigDecimal averageMark = summaryRow[2] != null ? toBigDecimal(summaryRow[2]) : null;
+		BigDecimal averageAlignmentRmsMm = summaryRow[2] != null ? toBigDecimal(summaryRow[2]) : null;
+		BigDecimal averageLevelRmsMm = summaryRow[3] != null ? toBigDecimal(summaryRow[3]) : null;
 
 		Query hoursQuery = entityManager.createNativeQuery(MACHINE_STATS_HOURS_SELECT + whereClause);
 		bindMachineStatisticsParameters(hoursQuery, machineName, machineNumber, fromInclusive, toExclusive);
@@ -254,7 +260,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				totalWorks,
 				totalSeconds,
 				totalMillimeters,
-				averageMark,
+				averageAlignmentRmsMm,
+				averageLevelRmsMm,
 				weeklyMillimeters
 		);
 	}
@@ -268,7 +275,8 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				toStringOrNull(row[4]),
 				toStringOrNull(row[5]),
 				computeMetersPerHour(row[6], row[7]),
-				row[8] != null ? toBigDecimal(row[8]) : null
+				row[8] != null ? toBigDecimal(row[8]) : null,
+				row[9] != null ? toBigDecimal(row[9]) : null
 		);
 	}
 
@@ -477,12 +485,21 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		return value != null ? value.toString() : null;
 	}
 
-	private String resolveOrderByClause(MarkSortDirection markSort) {
-		if (markSort == MarkSortDirection.ASC) {
-			return "ORDER BY w.mark ASC, c.correction_time DESC, w.id DESC";
+	private String resolveOrderByClause(
+			SortDirection alignmentRmsMmSort,
+			SortDirection levelRmsMmSort
+	) {
+		if (alignmentRmsMmSort == SortDirection.ASC) {
+			return "ORDER BY w.alignment_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC";
 		}
-		if (markSort == MarkSortDirection.DESC) {
-			return "ORDER BY w.mark DESC, c.correction_time DESC, w.id DESC";
+		if (alignmentRmsMmSort == SortDirection.DESC) {
+			return "ORDER BY w.alignment_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC";
+		}
+		if (levelRmsMmSort == SortDirection.ASC) {
+			return "ORDER BY w.level_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC";
+		}
+		if (levelRmsMmSort == SortDirection.DESC) {
+			return "ORDER BY w.level_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC";
 		}
 		return "ORDER BY c.correction_time DESC, w.id DESC";
 	}

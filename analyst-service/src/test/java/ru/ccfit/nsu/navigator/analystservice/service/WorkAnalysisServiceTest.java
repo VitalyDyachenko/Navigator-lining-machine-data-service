@@ -37,22 +37,33 @@ class WorkAnalysisServiceTest {
 	@Test
 	void shouldCompleteAnalysisWhenWorkIsAnalyzing() {
 		Work work = Work.createPending();
-		when(workRepository.findById(10L)).thenReturn(Optional.of(work));
-		when(workAnalyzer.analyze(10L)).thenReturn(new BigDecimal("8.50"));
+
+		when(workRepository.findById(10L))
+				.thenReturn(Optional.of(work));
+
+		when(workAnalyzer.analyze(10L))
+				.thenReturn(new WorkAnalyzer.AnalysisResult(
+						new BigDecimal("1.33"),
+						new BigDecimal("1.82")
+				));
 
 		workAnalysisService.processAnalysis(10L);
 
 		assertEquals(WorkStatus.DONE, work.getStatus());
-		assertEquals(new BigDecimal("8.50"), work.getMark());
+		assertEquals(new BigDecimal("1.3300"), work.getAlignmentRmsMm());
+		assertEquals(new BigDecimal("1.8200"), work.getLevelRmsMm());
 		assertNull(work.getStatusDescription());
+
 		verify(workRepository).save(work);
 	}
 
 	@Test
 	void shouldSkipAnalysisWhenWorkIsNotAnalyzing() {
 		Work work = Work.createPending();
-		work.completeAnalysis(new BigDecimal("9.00"));
-		when(workRepository.findById(10L)).thenReturn(Optional.of(work));
+		work.completeAnalysis(new BigDecimal("1.50"), null);
+
+		when(workRepository.findById(10L))
+				.thenReturn(Optional.of(work));
 
 		workAnalysisService.processAnalysis(10L);
 
@@ -62,9 +73,14 @@ class WorkAnalysisServiceTest {
 
 	@Test
 	void shouldThrowExceptionWhenWorkNotFound() {
-		when(workRepository.findById(999L)).thenReturn(Optional.empty());
+		when(workRepository.findById(999L))
+				.thenReturn(Optional.empty());
 
-		assertThrows(IllegalStateException.class, () -> workAnalysisService.processAnalysis(999L));
+		assertThrows(
+				IllegalStateException.class,
+				() -> workAnalysisService.processAnalysis(999L)
+		);
+
 		verifyNoInteractions(workAnalyzer);
 		verify(workRepository, never()).save(any());
 	}
@@ -72,10 +88,18 @@ class WorkAnalysisServiceTest {
 	@Test
 	void shouldPropagateUnexpectedRuntimeExceptionForRetry() {
 		Work work = Work.createPending();
-		when(workRepository.findById(10L)).thenReturn(Optional.of(work));
-		when(workAnalyzer.analyze(10L)).thenThrow(new RuntimeException("Temporary DB outage"));
 
-		assertThrows(RuntimeException.class, () -> workAnalysisService.processAnalysis(10L));
+		when(workRepository.findById(10L))
+				.thenReturn(Optional.of(work));
+
+		when(workAnalyzer.analyze(10L))
+				.thenThrow(new RuntimeException("Temporary DB outage"));
+
+		assertThrows(
+				RuntimeException.class,
+				() -> workAnalysisService.processAnalysis(10L)
+		);
+
 		verify(workRepository, never()).save(any());
 	}
 }

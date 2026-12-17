@@ -36,7 +36,8 @@ class AnalysisResultsServiceTest {
 		WorkEvaluationResponse expected = new WorkEvaluationResponse(
 				WorkStatus.DONE,
 				null,
-				new BigDecimal("8.50")
+				new BigDecimal("1.3300"),
+				new BigDecimal("1.8200")
 		);
 		when(workRepository.findEvaluationById(1L)).thenReturn(Optional.of(expected));
 

@@ -76,7 +76,8 @@ class MachinesDataServiceTest {
 				3L,
 				new BigDecimal("16020"),
 				new BigDecimal("3786875"),
-				new BigDecimal("8.755"),
+				new BigDecimal("1.33005"),
+				new BigDecimal("1.82504"),
 				List.of(
 						new MachineWeeklyMillimeters(LocalDate.of(2025, 9, 8), new BigDecimal("2670625")),
 						new MachineWeeklyMillimeters(LocalDate.of(2025, 9, 15), new BigDecimal("1116250"))
@@ -93,7 +94,8 @@ class MachinesDataServiceTest {
 		assertEquals(new BigDecimal("4.45"), response.totalHours());
 		assertEquals(new BigDecimal("3.787"), response.totalKilometers());
 		assertEquals(3L, response.totalWorks());
-		assertEquals(new BigDecimal("8.76"), response.averageMark());
+		assertEquals(new BigDecimal("1.3301"), response.averageAlignmentRmsMm());
+		assertEquals(new BigDecimal("1.8250"), response.averageLevelRmsMm());
 		assertEquals(
 				List.of(
 						new MachineWeeklyStatisticsResponse(LocalDate.of(2025, 9, 8), new BigDecimal("2.671")),
@@ -103,9 +105,9 @@ class MachinesDataServiceTest {
 		);
 	}
 
-	// Проверка выдачи нулевых агрегатов, отсутствующей средней оценки и пустого списка недель при отсутствии DONE-работ в периоде
+	// Проверка выдачи нулевых агрегатов, отсутствующих средних оценок и пустого списка недель при отсутствии DONE-работ в периоде
 	@Test
-	void getMachineStatistics_whenNoDoneWorksInPeriod_shouldReturnZerosNullMarkAndEmptyWeeks() {
+	void getMachineStatistics_whenNoDoneWorksInPeriod_shouldReturnZerosNullRmsAndEmptyWeeks() {
 		when(workRepository.existsByMachine_NameAndMachine_NumberAndStatus(
 				"Duomatic 09-32 CSM K",
 				74L,
@@ -121,6 +123,7 @@ class MachinesDataServiceTest {
 				BigDecimal.ZERO,
 				BigDecimal.ZERO,
 				null,
+				null,
 				List.of()
 		));
 
@@ -134,7 +137,8 @@ class MachinesDataServiceTest {
 		assertEquals(new BigDecimal("0.00"), response.totalHours());
 		assertEquals(new BigDecimal("0.000"), response.totalKilometers());
 		assertEquals(0L, response.totalWorks());
-		assertNull(response.averageMark());
+		assertNull(response.averageAlignmentRmsMm());
+		assertNull(response.averageLevelRmsMm());
 		assertEquals(List.of(), response.weeklyKilometers());
 	}
 

@@ -15,7 +15,8 @@ CREATE TABLE works
     upload_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     status VARCHAR(16) NOT NULL DEFAULT 'analyzing',
-    mark NUMERIC(4, 2),
+    alignment_rms_mm NUMERIC(12, 4),
+    level_rms_mm NUMERIC(12, 4),
     status_description TEXT,
 
     FOREIGN KEY (machine_name, machine_number)
@@ -24,13 +25,18 @@ CREATE TABLE works
     CONSTRAINT chk_works_status
         CHECK (status IN ('analyzing', 'done', 'error')),
 
-    CONSTRAINT chk_works_mark_range
-        CHECK (mark IS NULL OR (mark >= 0.00 AND mark <= 10.00)),
-
-    CONSTRAINT chk_works_mark_by_status
+    CONSTRAINT chk_works_rms_range
         CHECK (
-            (status = 'done' AND mark IS NOT NULL)
-                OR (status <> 'done' AND mark IS NULL)
+            (alignment_rms_mm IS NULL OR alignment_rms_mm >= 0)
+                AND
+            (level_rms_mm IS NULL OR level_rms_mm >= 0)
+            ),
+
+    CONSTRAINT chk_works_rms_by_status
+        CHECK (
+            (status = 'done' AND (alignment_rms_mm IS NOT NULL OR level_rms_mm IS NOT NULL))
+                OR
+            (status <> 'done' AND alignment_rms_mm IS NULL AND level_rms_mm IS NULL)
             ),
 
     CONSTRAINT chk_works_status_description_by_status
@@ -39,6 +45,7 @@ CREATE TABLE works
                 OR (status <> 'error' AND status_description IS NULL)
             )
 );
+
 CREATE INDEX idx_works_status ON works (status);
 CREATE INDEX idx_works_machine ON works (machine_name, machine_number);
 

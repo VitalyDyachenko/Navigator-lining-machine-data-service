@@ -95,7 +95,7 @@ class WorkAnalysisDlqListenerTest {
 	@Test
 	void handleDeadLetter_whenWorkAlreadyDone_shouldNotOverwriteAndShouldAck() throws Exception {
 		Work work = Work.createPending();
-		work.completeAnalysis(new BigDecimal("9.00"));
+		work.completeAnalysis(new BigDecimal("9.00"), null);
 		when(workRepository.findById(42L)).thenReturn(Optional.of(work));
 		Message amqpMessage = messageWithXDeath("expired");
 

@@ -8,6 +8,7 @@ public record MachineStatisticsResponse(
 		BigDecimal totalHours,
 		BigDecimal totalKilometers,
 		long totalWorks,
-		BigDecimal averageMark,
+		BigDecimal averageAlignmentRmsMm,
+		BigDecimal averageLevelRmsMm,
 		List<MachineWeeklyStatisticsResponse> weeklyKilometers
 ) {}

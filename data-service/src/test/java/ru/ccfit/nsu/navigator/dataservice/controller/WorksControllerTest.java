@@ -335,276 +335,6 @@ class WorksControllerTest {
 				));
 	}
 
-	// Проверка выдачи страницы таблицы работ и генерация сниппета REST Docs
-	@Test
-	void getWorks_shouldReturnWorksTable() throws Exception {
-		WorksTableResponse response = new WorksTableResponse(
-				List.of(
-						new WorkSummaryResponse(
-								1L,
-								LocalDateTime.of(2025, 1, 17, 14, 55),
-								"КВЛ-П",
-								74L,
-								"ТЯГУН - АЛАМБАЙ",
-								"1",
-								new BigDecimal("1250"),
-								new BigDecimal("8.50")
-						)
-				),
-				0,
-				50,
-				1L,
-				1
-		);
-		when(workDataService.getWorksTable(
-				LocalDate.of(2025, 1, 1),
-				LocalDate.of(2025, 12, 31),
-				"КВЛ-П",
-				74L,
-				"ТЯГУН - АЛАМБАЙ",
-				"1",
-				"desc",
-				0,
-				50
-		)).thenReturn(response);
-
-		mockMvc.perform(get("/api/works")
-						.param("from", "2025-01-01")
-						.param("to", "2025-12-31")
-						.param("machineName", "КВЛ-П")
-						.param("machineNumber", "74")
-						.param("peregonName", "ТЯГУН - АЛАМБАЙ")
-						.param("trackNumber", "1")
-						.param("markSort", "desc")
-						.param("page", "0")
-						.param("size", "50"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.works[0].id").value(1))
-				.andExpect(jsonPath("$.works[0].date").value("2025-01-17T14:55:00"))
-				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
-				.andExpect(jsonPath("$.works[0].machineNumber").value(74))
-				.andExpect(jsonPath("$.works[0].peregon").value("ТЯГУН - АЛАМБАЙ"))
-				.andExpect(jsonPath("$.works[0].trackNumber").value("1"))
-				.andExpect(jsonPath("$.works[0].metersPerHour").value(1250))
-				.andExpect(jsonPath("$.works[0].mark").value(8.50))
-				.andExpect(jsonPath("$.page").value(0))
-				.andExpect(jsonPath("$.size").value(50))
-				.andExpect(jsonPath("$.totalElements").value(1))
-				.andExpect(jsonPath("$.totalPages").value(1))
-				.andDo(document("works/get-works",
-						preprocessResponse(prettyPrint()),
-						endpoint(),
-						queryParameters(
-								parameterWithName("from").optional()
-										.description("Начальная дата периода (включительно, с `00:00:00`) в формате `YYYY-MM-DD`. Необязательный параметр"),
-								parameterWithName("to").optional()
-										.description("Конечная дата периода (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр"),
-								parameterWithName("machineName").optional()
-										.description("Точное название машины из `GET /api/machines`; при отсутствии или пустом значении фильтр отключён"),
-								parameterWithName("machineNumber").optional()
-										.description("Бортовой номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
-								parameterWithName("peregonName").optional()
-										.description("Точное название перегона из `GET /api/tracks`; при отсутствии или пустом значении фильтр отключён"),
-								parameterWithName("trackNumber").optional()
-										.description("Номер пути из `GET /api/tracks` (допустим только при указанном `peregonName`); при отсутствии или пустом значении фильтр отключён"),
-								parameterWithName("markSort").optional()
-										.description("Сортировка по оценке (`asc` или `desc`, без учёта регистра); по умолчанию — по дате выправки по убыванию"),
-								parameterWithName("page").optional()
-										.description("Номер страницы начиная с `0` (по умолчанию `0`)"),
-								parameterWithName("size").optional()
-										.description("Количество записей на странице от `1` до `200` (по умолчанию `50`)")
-						),
-						responseFields(
-								fieldWithPath("works").description("Список выполненных работ на текущей странице"),
-								fieldWithPath("works[].id").description("Уникальный ID работы"),
-								fieldWithPath("works[].date").description("Дата и время выправки (`correction.correction_time`) в формате ISO-8601"),
-								fieldWithPath("works[].machine").description("Название путевой машины"),
-								fieldWithPath("works[].machineNumber").description("Бортовой номер путевой машины"),
-								fieldWithPath("works[].peregon").description("Название перегона"),
-								fieldWithPath("works[].trackNumber")
-										.type(JsonFieldType.STRING)
-										.optional()
-										.description("Номер пути (`works.track_number`)"),
-								fieldWithPath("works[].metersPerHour")
-										.type(JsonFieldType.NUMBER)
-										.optional()
-										.description("Скорость выправки в метрах в час по сумме фрагментов выправки (целое число, или `null`, если фрагменты отсутствуют)"),
-								fieldWithPath("works[].mark").description("Итоговая оценка работы от 0.00 до 10.00"),
-								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
-								fieldWithPath("size").description("Размер страницы"),
-								fieldWithPath("totalElements").description("Общее количество работ, удовлетворяющих фильтру"),
-								fieldWithPath("totalPages").description("Общее количество страниц")
-						)
-				));
-	}
-
-	// Проверка возврата ошибки при некорректных фильтрах таблицы работ
-	@Test
-	void getWorks_whenFilterInvalid_shouldReturnBadRequest() throws Exception {
-		when(workDataService.getWorksTable(
-				LocalDate.of(2025, 5, 10),
-				LocalDate.of(2025, 5, 1),
-				null,
-				null,
-				null,
-				null,
-				null,
-				0,
-				50
-		)).thenThrow(new InvalidFilterException("Start date 'from' must not be after end date 'to'"));
-
-		mockMvc.perform(get("/api/works")
-						.param("from", "2025-05-10")
-						.param("to", "2025-05-01"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.status").value(400))
-				.andExpect(jsonPath("$.code").value("INVALID_FILTER"))
-				.andDo(document("works/get-works-invalid-filter",
-						preprocessResponse(prettyPrint())
-				));
-	}
-
-	// Проверка возврата ошибки при некорректном формате даты или числа в GET /api/works
-	@Test
-	void getWorks_whenDateOrPageFormatInvalid_shouldReturnBadRequest() throws Exception {
-		mockMvc.perform(get("/api/works")
-						.param("from", "17.01.2025")
-						.param("to", "2025-02-01"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.status").value(400))
-				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-				.andExpect(jsonPath("$.message").value(
-						"Invalid value '17.01.2025' for parameter 'from': expected date in format YYYY-MM-DD"
-				))
-				.andDo(document("works/get-works-invalid-date",
-						preprocessResponse(prettyPrint())
-				));
-
-		mockMvc.perform(get("/api/works")
-						.param("page", "abc"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.status").value(400))
-				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-				.andExpect(jsonPath("$.message").value(
-						"Invalid value 'abc' for parameter 'page': expected an integer"
-				));
-	}
-
-	// Проверка возврата ошибки 503 при недоступности БД в GET /api/works
-	@Test
-	void getWorks_whenDatabaseUnavailable_shouldReturn503() throws Exception {
-		when(workDataService.getWorksTable(null, null, null, null, null, null, null, 0, 50))
-				.thenThrow(new QueryTimeoutException("Query timed out"));
-
-		mockMvc.perform(get("/api/works"))
-				.andExpect(status().isServiceUnavailable())
-				.andExpect(jsonPath("$.status").value(503))
-				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
-				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"))
-				.andDo(document("works/get-works-service-unavailable",
-						preprocessResponse(prettyPrint())
-				));
-	}
-
-	// Проверка выдачи страницы таблицы статусов работ и генерация сниппета REST Docs
-	@Test
-	void getWorkFilesStatus_shouldReturnPagedTable() throws Exception {
-		WorkFilesStatusTableResponse response = new WorkFilesStatusTableResponse(
-				List.of(
-						new WorkFilesStatusResponse(
-								Instant.parse("2025-01-17T14:55:00Z"),
-								3L,
-								"#83000237",
-								WorkStatus.ANALYZING,
-								null,
-								null
-						),
-						new WorkFilesStatusResponse(
-								Instant.parse("2025-01-17T14:50:00Z"),
-								2L,
-								"#83000236",
-								WorkStatus.ERROR,
-								"Work analysis failed after retry attempts",
-								null
-						),
-						new WorkFilesStatusResponse(
-								Instant.parse("2025-01-17T14:40:00Z"),
-								1L,
-								"#83000235",
-								WorkStatus.DONE,
-								null,
-								new BigDecimal("8.50")
-						)
-				),
-				0,
-				50,
-				3L,
-				1
-		);
-		when(workDataService.getWorkFilesStatus(
-				LocalDate.of(2025, 1, 1),
-				LocalDate.of(2025, 12, 31),
-				null,
-				0,
-				50
-		)).thenReturn(response);
-
-		mockMvc.perform(get("/api/works/statuses")
-						.param("from", "2025-01-01")
-						.param("to", "2025-12-31")
-						.param("page", "0")
-						.param("size", "50"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.works[0].uploadTime").value("2025-01-17T14:55:00Z"))
-				.andExpect(jsonPath("$.works[0].id").value(3))
-				.andExpect(jsonPath("$.works[0].filename").value("#83000237"))
-				.andExpect(jsonPath("$.works[0].status").value("ANALYZING"))
-				.andExpect(jsonPath("$.works[0].statusDescription").doesNotExist())
-				.andExpect(jsonPath("$.works[0].mark").doesNotExist())
-				.andExpect(jsonPath("$.works[1].status").value("ERROR"))
-				.andExpect(jsonPath("$.works[1].statusDescription").value("Work analysis failed after retry attempts"))
-				.andExpect(jsonPath("$.works[2].status").value("DONE"))
-				.andExpect(jsonPath("$.works[2].mark").value(8.50))
-				.andExpect(jsonPath("$.page").value(0))
-				.andExpect(jsonPath("$.size").value(50))
-				.andExpect(jsonPath("$.totalElements").value(3))
-				.andExpect(jsonPath("$.totalPages").value(1))
-				.andDo(document("works/get-statuses",
-						preprocessResponse(prettyPrint()),
-						endpoint(),
-						queryParameters(
-								parameterWithName("from").optional()
-										.description("Начальная дата загрузки в UTC (включительно, с `00:00:00Z`) в формате `YYYY-MM-DD`. Необязательный параметр"),
-								parameterWithName("to").optional()
-										.description("Конечная дата загрузки в UTC (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр"),
-								parameterWithName("status").optional()
-										.description("Фильтр по статусу обработки (`ANALYZING`, `DONE` или `ERROR`, без учёта регистра); по умолчанию — все статусы"),
-								parameterWithName("page").optional()
-										.description("Номер страницы начиная с `0` (по умолчанию `0`)"),
-								parameterWithName("size").optional()
-										.description("Количество записей на странице от `1` до `200` (по умолчанию `50`)")
-						),
-						responseFields(
-								fieldWithPath("works").description("Список загруженных работ на текущей странице"),
-								fieldWithPath("works[].uploadTime").description("Дата и время загрузки файлов работы в UTC (`works.upload_time`) в формате ISO-8601"),
-								fieldWithPath("works[].id").description("Уникальный ID работы"),
-								fieldWithPath("works[].filename").description("Базовое имя файлов работы (без расширения)"),
-								fieldWithPath("works[].status").description("Статус обработки работы (`ANALYZING`, `DONE` или `ERROR`)"),
-								fieldWithPath("works[].statusDescription")
-										.type(JsonFieldType.STRING)
-										.optional()
-										.description("Описание причины ошибки (передаётся только при `status = ERROR`)"),
-								fieldWithPath("works[].mark")
-										.type(JsonFieldType.NUMBER)
-										.optional()
-										.description("Итоговая оценка работы от 0.00 до 10.00 (передаётся только при `status = DONE`)"),
-								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
-								fieldWithPath("size").description("Размер страницы"),
-								fieldWithPath("totalElements").description("Общее количество работ, удовлетворяющих фильтру"),
-								fieldWithPath("totalPages").description("Общее количество страниц")
-						)
-				));
-	}
 
 	// Проверка возврата ошибки 400 при некорректном статусе, периоде или пагинации
 	@Test
@@ -663,67 +393,6 @@ class WorksControllerTest {
 				));
 	}
 
-	// Проверка ответа оценки со статусом DONE и генерация сниппета REST Docs
-	@Test
-	void getWorkEvaluation_whenDone_shouldReturnStatusAndMarkWithoutNulls() throws Exception {
-		when(analysisResultsService.getWorkEvaluation(1L)).thenReturn(
-				new WorkEvaluationResponse(WorkStatus.DONE, null, new BigDecimal("8.50"))
-		);
-
-		mockMvc.perform(get("/api/works/{id}/evaluation", 1L))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("DONE"))
-				.andExpect(jsonPath("$.mark").value(8.50))
-				.andExpect(jsonPath("$.statusDescription").doesNotExist())
-				.andDo(document("works/get-evaluation",
-						preprocessResponse(prettyPrint()),
-						endpoint(),
-						pathParameters(
-								parameterWithName("id").description("Уникальный ID работы")
-						),
-						responseFields(
-								fieldWithPath("status")
-										.description("Статус анализа работы (`ANALYZING`, `DONE` или `ERROR`)"),
-								fieldWithPath("statusDescription")
-										.type(JsonFieldType.STRING)
-										.optional()
-										.description("Описание причины ошибки (передаётся только при `status = ERROR`)"),
-								fieldWithPath("mark")
-										.type(JsonFieldType.NUMBER)
-										.optional()
-										.description("Итоговая оценка работы от 0.00 до 10.00 (передаётся только при `status = DONE`)")
-						)
-				));
-	}
-
-	// Проверка ответа оценки со статусом ANALYZING без mark и statusDescription
-	@Test
-	void getWorkEvaluation_whenAnalyzing_shouldReturnOnlyStatus() throws Exception {
-		when(analysisResultsService.getWorkEvaluation(3L)).thenReturn(
-				new WorkEvaluationResponse(WorkStatus.ANALYZING, null, null)
-		);
-
-		mockMvc.perform(get("/api/works/{id}/evaluation", 3L))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("ANALYZING"))
-				.andExpect(jsonPath("$.statusDescription").doesNotExist())
-				.andExpect(jsonPath("$.mark").doesNotExist());
-	}
-
-	// Проверка ответа оценки со статусом ERROR и полем statusDescription
-	@Test
-	void getWorkEvaluation_whenError_shouldReturnStatusAndDescriptionWithoutNulls() throws Exception {
-		when(analysisResultsService.getWorkEvaluation(2L)).thenReturn(
-				new WorkEvaluationResponse(WorkStatus.ERROR, "Work analysis failed after retry attempts", null)
-		);
-
-		mockMvc.perform(get("/api/works/{id}/evaluation", 2L))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("ERROR"))
-				.andExpect(jsonPath("$.statusDescription").value("Work analysis failed after retry attempts"))
-				.andExpect(jsonPath("$.mark").doesNotExist());
-	}
-
 	// Проверка возврата ошибки 404 при отсутствии работы
 	@Test
 	void getWorkEvaluation_whenNotFound_shouldReturn404() throws Exception {
@@ -752,5 +421,354 @@ class WorksControllerTest {
 				.andDo(document("works/get-evaluation-service-unavailable",
 						preprocessResponse(prettyPrint())
 				));
+	}
+
+	// Проверка выдачи страницы таблицы работ и генерация сниппета REST Docs
+	@Test
+	void getWorks_shouldReturnWorksTable() throws Exception {
+		WorksTableResponse response = new WorksTableResponse(
+				List.of(
+						new WorkSummaryResponse(
+								1L,
+								LocalDateTime.of(2025, 1, 17, 14, 55),
+								"КВЛ-П",
+								74L,
+								"ТЯГУН - АЛАМБАЙ",
+								"1",
+								new BigDecimal("1250"),
+								new BigDecimal("1.3300"),
+								new BigDecimal("1.8200")
+						)
+				),
+				0,
+				50,
+				1L,
+				1
+		);
+		when(workDataService.getWorksTable(
+				LocalDate.of(2025, 1, 1),
+				LocalDate.of(2025, 12, 31),
+				"КВЛ-П",
+				74L,
+				"ТЯГУН - АЛАМБАЙ",
+				"1",
+				"desc",
+				null,
+				0,
+				50
+		)).thenReturn(response);
+
+		mockMvc.perform(get("/api/works")
+						.param("from", "2025-01-01")
+						.param("to", "2025-12-31")
+						.param("machineName", "КВЛ-П")
+						.param("machineNumber", "74")
+						.param("peregonName", "ТЯГУН - АЛАМБАЙ")
+						.param("trackNumber", "1")
+						.param("alignmentRmsMmSort", "desc")
+						.param("page", "0")
+						.param("size", "50"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.works[0].id").value(1))
+				.andExpect(jsonPath("$.works[0].date").value("2025-01-17T14:55:00"))
+				.andExpect(jsonPath("$.works[0].machine").value("КВЛ-П"))
+				.andExpect(jsonPath("$.works[0].machineNumber").value(74))
+				.andExpect(jsonPath("$.works[0].peregon").value("ТЯГУН - АЛАМБАЙ"))
+				.andExpect(jsonPath("$.works[0].trackNumber").value("1"))
+				.andExpect(jsonPath("$.works[0].metersPerHour").value(1250))
+				.andExpect(jsonPath("$.works[0].alignmentRmsMm").value(1.33))
+				.andExpect(jsonPath("$.works[0].levelRmsMm").value(1.82))
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(50))
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.totalPages").value(1))
+				.andDo(document("works/get-works",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						queryParameters(
+								parameterWithName("from").optional()
+										.description("Начальная дата периода (включительно, с `00:00:00`) в формате `YYYY-MM-DD`. Необязательный параметр"),
+								parameterWithName("to").optional()
+										.description("Конечная дата периода (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр"),
+								parameterWithName("machineName").optional()
+										.description("Точное название машины из `GET /api/machines`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("machineNumber").optional()
+										.description("Бортовой номер машины из `GET /api/machines`; при отсутствии фильтр отключён"),
+								parameterWithName("peregonName").optional()
+										.description("Точное название перегона из `GET /api/tracks`; при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("trackNumber").optional()
+										.description("Номер пути из `GET /api/tracks` (допустим только при указанном `peregonName`); при отсутствии или пустом значении фильтр отключён"),
+								parameterWithName("alignmentRmsMmSort").optional()
+										.description("Сортировка по оценке рихтовки (`asc` или `desc`, без учёта регистра, строки с `null` в конце); нельзя использовать одновременно с `levelRmsMmSort`; по умолчанию — по дате выправки по убыванию"),
+								parameterWithName("levelRmsMmSort").optional()
+										.description("Сортировка по оценке уровня (`asc` или `desc`, без учёта регистра, строки с `null` в конце); нельзя использовать одновременно с `alignmentRmsMmSort`; по умолчанию — по дате выправки по убыванию"),
+								parameterWithName("page").optional()
+										.description("Номер страницы начиная с `0` (по умолчанию `0`)"),
+								parameterWithName("size").optional()
+										.description("Количество записей на странице от `1` до `200` (по умолчанию `50`)")
+						),
+						responseFields(
+								fieldWithPath("works").description("Список выполненных работ на текущей странице"),
+								fieldWithPath("works[].id").description("Уникальный ID работы"),
+								fieldWithPath("works[].date").description("Дата и время выправки (`correction.correction_time`) в формате ISO-8601"),
+								fieldWithPath("works[].machine").description("Название путевой машины"),
+								fieldWithPath("works[].machineNumber").description("Бортовой номер путевой машины"),
+								fieldWithPath("works[].peregon").description("Название перегона"),
+								fieldWithPath("works[].trackNumber")
+										.type(JsonFieldType.STRING)
+										.optional()
+										.description("Номер пути (`works.track_number`)"),
+								fieldWithPath("works[].metersPerHour")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Скорость выправки в метрах в час по сумме фрагментов выправки (целое число, или `null`, если фрагменты отсутствуют)"),
+								fieldWithPath("works[].alignmentRmsMm")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Оценка рихтовки (`works.alignment_rms_mm`) в миллиметрах (или `null`, если не рассчитана)"),
+								fieldWithPath("works[].levelRmsMm")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Оценка уровня (`works.level_rms_mm`) в миллиметрах (или `null`, если не рассчитана)"),
+								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
+								fieldWithPath("size").description("Размер страницы"),
+								fieldWithPath("totalElements").description("Общее количество работ, удовлетворяющих фильтру"),
+								fieldWithPath("totalPages").description("Общее количество страниц")
+						)
+				));
+	}
+
+	// Проверка возврата ошибки при некорректных фильтрах таблицы работ
+	@Test
+	void getWorks_whenFilterInvalid_shouldReturnBadRequest() throws Exception {
+		when(workDataService.getWorksTable(
+				LocalDate.of(2025, 5, 10),
+				LocalDate.of(2025, 5, 1),
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				0,
+				50
+		)).thenThrow(new InvalidFilterException("Start date 'from' must not be after end date 'to'"));
+
+		mockMvc.perform(get("/api/works")
+						.param("from", "2025-05-10")
+						.param("to", "2025-05-01"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("INVALID_FILTER"))
+				.andDo(document("works/get-works-invalid-filter",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка возврата ошибки при некорректном формате даты или числа в GET /api/works
+	@Test
+	void getWorks_whenDateOrPageFormatInvalid_shouldReturnBadRequest() throws Exception {
+		mockMvc.perform(get("/api/works")
+						.param("from", "17.01.2025")
+						.param("to", "2025-02-01"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+				.andExpect(jsonPath("$.message").value(
+						"Invalid value '17.01.2025' for parameter 'from': expected date in format YYYY-MM-DD"
+				))
+				.andDo(document("works/get-works-invalid-date",
+						preprocessResponse(prettyPrint())
+				));
+
+		mockMvc.perform(get("/api/works")
+						.param("page", "abc"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+				.andExpect(jsonPath("$.message").value(
+						"Invalid value 'abc' for parameter 'page': expected an integer"
+				));
+	}
+
+	// Проверка возврата ошибки 503 при недоступности БД в GET /api/works
+	@Test
+	void getWorks_whenDatabaseUnavailable_shouldReturn503() throws Exception {
+		when(workDataService.getWorksTable(null, null, null, null, null, null, null, null, 0, 50))
+				.thenThrow(new QueryTimeoutException("Query timed out"));
+
+		mockMvc.perform(get("/api/works"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.status").value(503))
+				.andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").value("PostgreSQL database is unavailable"))
+				.andDo(document("works/get-works-service-unavailable",
+						preprocessResponse(prettyPrint())
+				));
+	}
+
+	// Проверка выдачи страницы таблицы статусов работ и генерация сниппета REST Docs
+	@Test
+	void getWorkFilesStatus_shouldReturnPagedTable() throws Exception {
+		WorkFilesStatusTableResponse response = new WorkFilesStatusTableResponse(
+				List.of(
+						new WorkFilesStatusResponse(
+								Instant.parse("2025-01-17T14:55:00Z"),
+								3L,
+								"#83000237",
+								WorkStatus.ANALYZING,
+								null
+						),
+						new WorkFilesStatusResponse(
+								Instant.parse("2025-01-17T14:50:00Z"),
+								2L,
+								"#83000236",
+								WorkStatus.ERROR,
+								"Work analysis failed after retry attempts"
+						),
+						new WorkFilesStatusResponse(
+								Instant.parse("2025-01-17T14:40:00Z"),
+								1L,
+								"#83000235",
+								WorkStatus.DONE,
+								null
+						)
+				),
+				0,
+				50,
+				3L,
+				1
+		);
+		when(workDataService.getWorkFilesStatus(
+				LocalDate.of(2025, 1, 1),
+				LocalDate.of(2025, 12, 31),
+				null,
+				0,
+				50
+		)).thenReturn(response);
+
+		mockMvc.perform(get("/api/works/statuses")
+						.param("from", "2025-01-01")
+						.param("to", "2025-12-31")
+						.param("page", "0")
+						.param("size", "50"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.works[0].uploadTime").value("2025-01-17T14:55:00Z"))
+				.andExpect(jsonPath("$.works[0].id").value(3))
+				.andExpect(jsonPath("$.works[0].filename").value("#83000237"))
+				.andExpect(jsonPath("$.works[0].status").value("ANALYZING"))
+				.andExpect(jsonPath("$.works[0].statusDescription").doesNotExist())
+				.andExpect(jsonPath("$.works[1].status").value("ERROR"))
+				.andExpect(jsonPath("$.works[1].statusDescription").value("Work analysis failed after retry attempts"))
+				.andExpect(jsonPath("$.works[2].status").value("DONE"))
+				.andExpect(jsonPath("$.works[2].statusDescription").doesNotExist())
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(50))
+				.andExpect(jsonPath("$.totalElements").value(3))
+				.andExpect(jsonPath("$.totalPages").value(1))
+				.andDo(document("works/get-statuses",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						queryParameters(
+								parameterWithName("from").optional()
+										.description("Начальная дата загрузки в UTC (включительно, с `00:00:00Z`) в формате `YYYY-MM-DD`. Необязательный параметр"),
+								parameterWithName("to").optional()
+										.description("Конечная дата загрузки в UTC (включительно, до конца дня) в формате `YYYY-MM-DD`; не раньше `from`. Необязательный параметр"),
+								parameterWithName("status").optional()
+										.description("Фильтр по статусу обработки (`ANALYZING`, `DONE` или `ERROR`, без учёта регистра); по умолчанию — все статусы"),
+								parameterWithName("page").optional()
+										.description("Номер страницы начиная с `0` (по умолчанию `0`)"),
+								parameterWithName("size").optional()
+										.description("Количество записей на странице от `1` до `200` (по умолчанию `50`)")
+						),
+						responseFields(
+								fieldWithPath("works").description("Список загруженных работ на текущей странице"),
+								fieldWithPath("works[].uploadTime").description("Дата и время загрузки файлов работы в UTC (`works.upload_time`) в формате ISO-8601"),
+								fieldWithPath("works[].id").description("Уникальный ID работы"),
+								fieldWithPath("works[].filename").description("Базовое имя файлов работы (без расширения)"),
+								fieldWithPath("works[].status").description("Статус обработки работы (`ANALYZING`, `DONE` или `ERROR`)"),
+								fieldWithPath("works[].statusDescription")
+										.type(JsonFieldType.STRING)
+										.optional()
+										.description("Описание причины ошибки (передаётся только при `status = ERROR`)"),
+								fieldWithPath("page").description("Индекс текущей страницы (с `0`)"),
+								fieldWithPath("size").description("Размер страницы"),
+								fieldWithPath("totalElements").description("Общее количество работ, удовлетворяющих фильтру"),
+								fieldWithPath("totalPages").description("Общее количество страниц")
+						)
+				));
+	}
+
+	// Проверка ответа оценки со статусом DONE и генерация сниппета REST Docs
+	@Test
+	void getWorkEvaluation_whenDone_shouldReturnStatusAndRmsWithoutNulls() throws Exception {
+		when(analysisResultsService.getWorkEvaluation(1L)).thenReturn(
+				new WorkEvaluationResponse(
+						WorkStatus.DONE,
+						null,
+						new BigDecimal("1.3300"),
+						new BigDecimal("1.8200")
+				)
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 1L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("DONE"))
+				.andExpect(jsonPath("$.alignmentRmsMm").value(1.33))
+				.andExpect(jsonPath("$.levelRmsMm").value(1.82))
+				.andExpect(jsonPath("$.statusDescription").doesNotExist())
+				.andDo(document("works/get-evaluation",
+						preprocessResponse(prettyPrint()),
+						endpoint(),
+						pathParameters(
+								parameterWithName("id").description("Уникальный ID работы")
+						),
+						responseFields(
+								fieldWithPath("status")
+										.description("Статус анализа работы (`ANALYZING`, `DONE` или `ERROR`)"),
+								fieldWithPath("statusDescription")
+										.type(JsonFieldType.STRING)
+										.optional()
+										.description("Описание причины ошибки (передаётся только при `status = ERROR`)"),
+								fieldWithPath("alignmentRmsMm")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Оценка рихтовки (`works.alignment_rms_mm`) в миллиметрах (передаётся при `status = DONE`, если рассчитана)"),
+								fieldWithPath("levelRmsMm")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Оценка уровня (`works.level_rms_mm`) в миллиметрах (передаётся при `status = DONE`, если рассчитана)")
+						)
+				));
+	}
+
+	// Проверка ответа оценки со статусом ANALYZING без оценок и statusDescription
+	@Test
+	void getWorkEvaluation_whenAnalyzing_shouldReturnOnlyStatus() throws Exception {
+		when(analysisResultsService.getWorkEvaluation(3L)).thenReturn(
+				new WorkEvaluationResponse(WorkStatus.ANALYZING, null, null, null)
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 3L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ANALYZING"))
+				.andExpect(jsonPath("$.statusDescription").doesNotExist())
+				.andExpect(jsonPath("$.alignmentRmsMm").doesNotExist())
+				.andExpect(jsonPath("$.levelRmsMm").doesNotExist());
+	}
+
+	// Проверка ответа оценки со статусом ERROR и полем statusDescription
+	@Test
+	void getWorkEvaluation_whenError_shouldReturnStatusAndDescriptionWithoutNulls() throws Exception {
+		when(analysisResultsService.getWorkEvaluation(2L)).thenReturn(
+				new WorkEvaluationResponse(WorkStatus.ERROR, "Work analysis failed after retry attempts", null, null)
+		);
+
+		mockMvc.perform(get("/api/works/{id}/evaluation", 2L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ERROR"))
+				.andExpect(jsonPath("$.statusDescription").value("Work analysis failed after retry attempts"))
+				.andExpect(jsonPath("$.alignmentRmsMm").doesNotExist())
+				.andExpect(jsonPath("$.levelRmsMm").doesNotExist());
 	}
 }

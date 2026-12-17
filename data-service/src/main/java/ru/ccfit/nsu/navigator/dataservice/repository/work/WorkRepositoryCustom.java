@@ -2,7 +2,7 @@ package ru.ccfit.nsu.navigator.dataservice.repository.work;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
@@ -21,7 +21,8 @@ public interface WorkRepositoryCustom {
 			Long machineNumber,
 			String peregonName,
 			String trackNumber,
-			MarkSortDirection markSort,
+			SortDirection alignmentRmsMmSort,
+			SortDirection levelRmsMmSort,
 			Pageable pageable
 	);
 
