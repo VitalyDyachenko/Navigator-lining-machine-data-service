@@ -49,37 +49,97 @@ public class Work {
 		return work;
 	}
 
-	// Проверка нахождения работы в ожидании результата анализа
 	public boolean isPendingAnalysis() {
 		return status == WorkStatus.ANALYZING;
 	}
 
-	// Перевод работы в завершённое состояние с фиксацией оценки
-	public void completeAnalysis(BigDecimal mark) {
+	// Завершение анализа с сохранением двух оценок
+	public void completeAnalysis(
+			BigDecimal alignmentRmsMm,
+			BigDecimal levelRmsMm
+	) {
 		if (!isPendingAnalysis()) {
-			throw new IllegalStateException("Work must be in analyzing status to complete");
+			throw new IllegalStateException(
+					"Work must be in analyzing status to complete"
+			);
 		}
-		if (mark == null) {
-			throw new IllegalArgumentException("Mark must not be null when status is done");
+
+		if (alignmentRmsMm == null && levelRmsMm == null) {
+			throw new IllegalArgumentException(
+					"At least one RMS result must be present"
+			);
 		}
-		if (mark.compareTo(BigDecimal.ZERO) < 0 || mark.compareTo(MAX_MARK) > 0) {
-			throw new IllegalArgumentException("Mark must be between 0.00 and 10.00");
-		}
+
+		BigDecimal alignment = normalizeRms(alignmentRmsMm);
+		BigDecimal level = normalizeRms(levelRmsMm);
+
+		this.alignmentRmsMm = alignment;
+		this.levelRmsMm = level;
+		this.mark = selectWorstRms(alignment, level);
+
 		this.status = WorkStatus.DONE;
-		this.mark = mark.setScale(2, RoundingMode.HALF_UP);
 		this.statusDescription = null;
 	}
 
-	// Перевод работы в ошибочное состояние с описанием причины
+	// Проверка и округление RMS
+	private static BigDecimal normalizeRms(BigDecimal rms) {
+		if (rms == null) {
+			return null;
+		}
+
+		if (rms.signum() < 0) {
+			throw new IllegalArgumentException(
+					"RMS must not be negative"
+			);
+		}
+
+		BigDecimal normalized = rms.setScale(
+				4, RoundingMode.HALF_UP
+		);
+
+		if (normalized.precision() > 12) {
+			throw new IllegalArgumentException(
+					"RMS exceeds database precision"
+			);
+		}
+
+		return normalized;
+	}
+
+	// Временная общая оценка по худшему показателю
+	private static BigDecimal selectWorstRms(
+			BigDecimal alignment,
+			BigDecimal level
+	) {
+		if (alignment == null) {
+			return level;
+		}
+
+		if (level == null) {
+			return alignment;
+		}
+
+		return alignment.max(level);
+	}
+
+	// Перевод работы в ошибочное состояние
 	public void failAnalysis(String statusDescription) {
 		if (!isPendingAnalysis()) {
-			throw new IllegalStateException("Work must be in analyzing status to fail");
+			throw new IllegalStateException(
+					"Work must be in analyzing status to fail"
+			);
 		}
+
 		if (statusDescription == null || statusDescription.isBlank()) {
-			throw new IllegalArgumentException("Status description must not be blank when status is error");
+			throw new IllegalArgumentException(
+					"Status description must not be blank when status is error"
+			);
 		}
+
 		this.status = WorkStatus.ERROR;
 		this.mark = null;
+		this.alignmentRmsMm = null;
+		this.levelRmsMm = null;
 		this.statusDescription = statusDescription;
 	}
 
@@ -97,6 +157,14 @@ public class Work {
 
 	public BigDecimal getMark() {
 		return mark;
+	}
+
+	public BigDecimal getAlignmentRmsMm() {
+		return alignmentRmsMm;
+	}
+
+	public BigDecimal getLevelRmsMm() {
+		return levelRmsMm;
 	}
 
 	public String getStatusDescription() {

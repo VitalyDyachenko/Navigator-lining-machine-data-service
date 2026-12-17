@@ -8,13 +8,10 @@ import ru.ccfit.nsu.navigator.dataservice.entity.railway.Peregon;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "works")
 public class Work {
-
-    private static final BigDecimal MAX_MARK = new BigDecimal("10.00");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -34,8 +31,16 @@ public class Work {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumns({
-            @JoinColumn(name = "machine_name", referencedColumnName = "name", nullable = false),
-            @JoinColumn(name = "machine_number", referencedColumnName = "number", nullable = false)
+            @JoinColumn(
+                    name = "machine_name",
+                    referencedColumnName = "name",
+                    nullable = false
+            ),
+            @JoinColumn(
+                    name = "machine_number",
+                    referencedColumnName = "number",
+                    nullable = false
+            )
     })
     private Machine machine;
 
@@ -53,8 +58,14 @@ public class Work {
     @Column(name = "status", nullable = false, length = 16)
     private WorkStatus status;
 
-    @Column(name = "mark", precision = 4, scale = 2)
+    @Column(name = "mark", precision = 12, scale = 4)
     private BigDecimal mark;
+
+    @Column(name = "alignment_rms_mm", precision = 12, scale = 4)
+    private BigDecimal alignmentRmsMm;
+
+    @Column(name = "level_rms_mm", precision = 12, scale = 4)
+    private BigDecimal levelRmsMm;
 
     @Column(name = "status_description", columnDefinition = "text")
     private String statusDescription;
@@ -62,7 +73,7 @@ public class Work {
     protected Work() {
     }
 
-    // Инициализация начального статуса анализа при создании работы
+    // Инициализация начального статуса анализа
     public static Work createPending() {
         Work work = new Work();
         work.status = WorkStatus.ANALYZING;
@@ -98,58 +109,63 @@ public class Work {
         this.stepCount = stepCount;
     }
 
-    // Перевод работы в завершённое состояние с фиксацией оценки
-    public void completeAnalysis(BigDecimal mark) {
-        if (mark == null) {
-            throw new IllegalArgumentException("Mark must not be null when status is done");
-        }
-        if (mark.compareTo(BigDecimal.ZERO) < 0 || mark.compareTo(MAX_MARK) > 0) {
-            throw new IllegalArgumentException("Mark must be between 0.00 and 10.00");
-        }
-        this.status = WorkStatus.DONE;
-        this.mark = mark.setScale(2, RoundingMode.HALF_UP);
-        this.statusDescription = null;
-        this.alignmentRmsMm = alignment;
-        this.levelRmsMm = level;
-        this.mark = selectWorstRms(alignment, level);
-    }
-
-    // Перевод работы в ошибочное состояние с описанием причины
-    public void failAnalysis(String statusDescription) {
-        if (statusDescription == null || statusDescription.isBlank()) {
-            throw new IllegalArgumentException("Status description must not be blank when status is error");
-        }
-        this.status = WorkStatus.ERROR;
-        this.mark = null;
-        this.statusDescription = statusDescription;
-        this.mark = null;
-        this.alignmentRmsMm = null;
-        this.levelRmsMm = null;
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public WorkStatus getStatus() {
-        return status;
-    }
-
-    public BigDecimal getMark() {
-        return mark;
-    }
-
-    public String getStatusDescription() {
-        return statusDescription;
-    }
-
-    public Instant getUploadTime() {
-        return uploadTime;
-    }
-
     public boolean isPendingAnalysis() {
         return status == WorkStatus.ANALYZING;
     }
+
+    // Завершение анализа с сохранением двух оценок
+    public void completeAnalysis(
+            BigDecimal alignmentRmsMm,
+            BigDecimal levelRmsMm
+    ) {
+        if (!isPendingAnalysis()) {
+            throw new IllegalStateException(
+                    "Work must be in analyzing status to complete"
+            );
+        }
+
+        if (alignmentRmsMm == null && levelRmsMm == null) {
+            throw new IllegalArgumentException(
+                    "At least one RMS result must be present"
+            );
+        }
+
+        BigDecimal alignment = normalizeRms(alignmentRmsMm);
+        BigDecimal level = normalizeRms(levelRmsMm);
+
+        this.alignmentRmsMm = alignment;
+        this.levelRmsMm = level;
+        this.mark = selectWorstRms(alignment, level);
+
+        this.status = WorkStatus.DONE;
+        this.statusDescription = null;
+    }
+
+    // Проверка и округление RMS
+    private static BigDecimal normalizeRms(BigDecimal rms) {
+        if (rms == null) {
+            return null;
+        }
+
+        if (rms.signum() < 0) {
+            throw new IllegalArgumentException(
+                    "RMS must not be negative"
+            );
+        }
+
+        BigDecimal normalized = rms.setScale(
+                4, RoundingMode.HALF_UP
+        );
+
+        if (normalized.precision() > 12) {
+            throw new IllegalArgumentException(
+                    "RMS exceeds database precision"
+            );
+        }
+
+        return normalized;
+    }
+
     // Временная общая оценка по худшему показателю
     private static BigDecimal selectWorstRms(
             BigDecimal alignment,
@@ -164,5 +180,54 @@ public class Work {
         }
 
         return alignment.max(level);
+    }
+
+    // Перевод работы в ошибочное состояние
+    public void failAnalysis(String statusDescription) {
+        if (!isPendingAnalysis()) {
+            throw new IllegalStateException(
+                    "Work must be in analyzing status to fail"
+            );
+        }
+
+        if (statusDescription == null || statusDescription.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Status description must not be blank when status is error"
+            );
+        }
+
+        this.status = WorkStatus.ERROR;
+        this.mark = null;
+        this.alignmentRmsMm = null;
+        this.levelRmsMm = null;
+        this.statusDescription = statusDescription;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public WorkStatus getStatus() {
+        return status;
+    }
+
+    public BigDecimal getMark() {
+        return mark;
+    }
+
+    public BigDecimal getAlignmentRmsMm() {
+        return alignmentRmsMm;
+    }
+
+    public BigDecimal getLevelRmsMm() {
+        return levelRmsMm;
+    }
+
+    public String getStatusDescription() {
+        return statusDescription;
+    }
+
+    public Instant getUploadTime() {
+        return uploadTime;
     }
 }
