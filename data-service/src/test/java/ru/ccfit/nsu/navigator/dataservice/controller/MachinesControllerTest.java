@@ -94,7 +94,8 @@ class MachinesControllerTest {
 				new BigDecimal("4.45"),
 				new BigDecimal("3.787"),
 				3L,
-				new BigDecimal("8.75"),
+				new BigDecimal("1.3300"),
+				new BigDecimal("1.8250"),
 				List.of(
 						new MachineWeeklyStatisticsResponse(
 								LocalDate.of(2025, 9, 8),
@@ -118,7 +119,8 @@ class MachinesControllerTest {
 				.andExpect(jsonPath("$.totalHours").value(4.45))
 				.andExpect(jsonPath("$.totalKilometers").value(3.787))
 				.andExpect(jsonPath("$.totalWorks").value(3))
-				.andExpect(jsonPath("$.averageMark").value(8.75))
+				.andExpect(jsonPath("$.averageAlignmentRmsMm").value(1.33))
+				.andExpect(jsonPath("$.averageLevelRmsMm").value(1.825))
 				.andExpect(jsonPath("$.weeklyKilometers[0].weekStart").value("2025-09-08"))
 				.andExpect(jsonPath("$.weeklyKilometers[0].kilometers").value(3.787))
 				.andDo(document("machines/get-machine-statistics",
@@ -141,10 +143,14 @@ class MachinesControllerTest {
 										.description("Суммарная длина выполненных работ за период в километрах (с точностью до 3 знаков)"),
 								fieldWithPath("totalWorks")
 										.description("Количество выполненных работ (со статусом `done`) за период"),
-								fieldWithPath("averageMark")
+								fieldWithPath("averageAlignmentRmsMm")
 										.type(JsonFieldType.NUMBER)
 										.optional()
-										.description("Средняя оценка выполненных работ от 0.00 до 10.00 (или `null`, если за период работ нет)"),
+										.description("Средняя оценка рихтовки выполненных работ в миллиметрах (с точностью до 4 знаков, или `null`, если данных нет)"),
+								fieldWithPath("averageLevelRmsMm")
+										.type(JsonFieldType.NUMBER)
+										.optional()
+										.description("Средняя оценка уровня выполненных работ в миллиметрах (с точностью до 4 знаков, или `null`, если данных нет)"),
 								fieldWithPath("weeklyKilometers")
 										.description("Список календарных недель с выполненными работами, отсортированный по возрастанию даты"),
 								fieldWithPath("weeklyKilometers[].weekStart")
@@ -168,6 +174,7 @@ class MachinesControllerTest {
 				new BigDecimal("0.000"),
 				0L,
 				null,
+				null,
 				List.of()
 		));
 
@@ -180,7 +187,8 @@ class MachinesControllerTest {
 				.andExpect(jsonPath("$.totalHours").value(0.0))
 				.andExpect(jsonPath("$.totalKilometers").value(0.0))
 				.andExpect(jsonPath("$.totalWorks").value(0))
-				.andExpect(jsonPath("$.averageMark").value(nullValue()))
+				.andExpect(jsonPath("$.averageAlignmentRmsMm").value(nullValue()))
+				.andExpect(jsonPath("$.averageLevelRmsMm").value(nullValue()))
 				.andExpect(jsonPath("$.weeklyKilometers").isEmpty());
 	}
 

@@ -7,7 +7,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
@@ -54,7 +54,8 @@ class WorkDataServiceTest {
 						"ТЯГУН - АЛАМБАЙ",
 						"1",
 						new BigDecimal("1250"),
-						new BigDecimal("8.50")
+						new BigDecimal("1.3300"),
+						new BigDecimal("1.8200")
 				)
 		);
 		PageRequest pageable = PageRequest.of(1, 25);
@@ -65,7 +66,8 @@ class WorkDataServiceTest {
 				110L,
 				"ТЯГУН - АЛАМБАЙ",
 				"1",
-				MarkSortDirection.ASC,
+				SortDirection.ASC,
+				null,
 				pageable
 		)).thenReturn(new PageImpl<>(rows, pageable, 55));
 
@@ -77,6 +79,7 @@ class WorkDataServiceTest {
 				" ТЯГУН - АЛАМБАЙ ",
 				" 1 ",
 				"asc",
+				null,
 				1,
 				25
 		);
@@ -100,54 +103,63 @@ class WorkDataServiceTest {
 				null,
 				null,
 				null,
+				null,
 				pageable
 		)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-		WorksTableResponse response = service.getWorksTable(null, null, "  ", null, "", "   ", null, 0, 50);
+		WorksTableResponse response = service.getWorksTable(null, null, "  ", null, "", "   ", null, "  ", 0, 50);
 
 		assertEquals(List.of(), response.works());
 		assertEquals(0, response.totalPages());
 		assertEquals(0L, response.totalElements());
 	}
 
-	// Проверка отклонения некорректных фильтров и пагинации таблицы работ без обращения к БД
+	// Проверка отклонения некорректных фильтров, одновременной сортировки и пагинации без обращения к БД
 	@Test
 	void getWorksTable_whenFiltersInvalid_shouldThrowInvalidFilter() {
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, null, null, "1", null, 0, 50)
+				() -> service.getWorksTable(null, null, null, null, null, "1", null, null, 0, 50)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, null, "   ", "1", null, 0, 50)
+				() -> service.getWorksTable(null, null, null, null, "   ", "1", null, null, 0, 50)
 		);
 		assertThrows(
 				InvalidFilterException.class,
 				() -> service.getWorksTable(
 						LocalDate.of(2025, 5, 10),
 						LocalDate.of(2025, 5, 1),
-						null, null, null, null, null, 0, 50
+						null, null, null, null, null, null, 0, 50
 				)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, -1L, null, null, null, 0, 50)
+				() -> service.getWorksTable(null, null, null, -1L, null, null, null, null, 0, 50)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, null, null, null, null, -1, 50)
+				() -> service.getWorksTable(null, null, null, null, null, null, null, null, -1, 50)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, null, null, null, null, 0, 0)
+				() -> service.getWorksTable(null, null, null, null, null, null, null, null, 0, 0)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, null, null, null, null, 0, 201)
+				() -> service.getWorksTable(null, null, null, null, null, null, null, null, 0, 201)
 		);
 		assertThrows(
 				InvalidFilterException.class,
-				() -> service.getWorksTable(null, null, null, null, null, null, "random", 0, 50)
+				() -> service.getWorksTable(null, null, null, null, null, null, "random", null, 0, 50)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorksTable(null, null, null, null, null, null, null, "random", 0, 50)
+		);
+		assertThrows(
+				InvalidFilterException.class,
+				() -> service.getWorksTable(null, null, null, null, null, null, "asc", "desc", 0, 50)
 		);
 		verifyNoInteractions(workRepository);
 	}
@@ -161,8 +173,7 @@ class WorkDataServiceTest {
 						1L,
 						"#83000235",
 						WorkStatus.DONE,
-						null,
-						new BigDecimal("8.50")
+						null
 				)
 		);
 		PageRequest pageable = PageRequest.of(1, 25);

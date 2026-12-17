@@ -8,7 +8,6 @@ import ru.ccfit.nsu.navigator.analystservice.analyzer.WorkAnalyzer;
 import ru.ccfit.nsu.navigator.analystservice.entity.work.Work;
 import ru.ccfit.nsu.navigator.analystservice.repository.WorkRepository;
 
-
 // Сервис транзакционной обработки задачи анализа работы
 @Service
 public class WorkAnalysisService {
@@ -44,11 +43,10 @@ public class WorkAnalysisService {
 		workRepository.save(work);
 
 		log.info(
-				"Completed work analysis: workId={}, alignmentRmsMm={}, levelRmsMm={}, mark={}",
+				"Completed work analysis: workId={}, alignmentRmsMm={}, levelRmsMm={}",
 				workId,
 				work.getAlignmentRmsMm(),
-				work.getLevelRmsMm(),
-				work.getMark()
+				work.getLevelRmsMm()
 		);
 	}
 }

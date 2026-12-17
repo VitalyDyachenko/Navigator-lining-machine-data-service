@@ -103,7 +103,8 @@ class WorkAnalysisEventPublisherTest {
 		assertEquals("SERVICE_UNAVAILABLE", ex.getCode());
 		assertEquals("RabbitMQ broker is unavailable", ex.getMessage());
 		assertEquals(WorkStatus.ERROR, work.getStatus());
-		assertNull(work.getMark());
+		assertNull(work.getAlignmentRmsMm());
+		assertNull(work.getLevelRmsMm());
 		assertNotNull(work.getStatusDescription());
 		verify(workRepository).save(work);
 	}

@@ -58,9 +58,6 @@ public class Work {
     @Column(name = "status", nullable = false, length = 16)
     private WorkStatus status;
 
-    @Column(name = "mark", precision = 12, scale = 4)
-    private BigDecimal mark;
-
     @Column(name = "alignment_rms_mm", precision = 12, scale = 4)
     private BigDecimal alignmentRmsMm;
 
@@ -130,12 +127,8 @@ public class Work {
             );
         }
 
-        BigDecimal alignment = normalizeRms(alignmentRmsMm);
-        BigDecimal level = normalizeRms(levelRmsMm);
-
-        this.alignmentRmsMm = alignment;
-        this.levelRmsMm = level;
-        this.mark = selectWorstRms(alignment, level);
+        this.alignmentRmsMm = normalizeRms(alignmentRmsMm);
+        this.levelRmsMm = normalizeRms(levelRmsMm);
 
         this.status = WorkStatus.DONE;
         this.statusDescription = null;
@@ -166,22 +159,6 @@ public class Work {
         return normalized;
     }
 
-    // Временная общая оценка по худшему показателю
-    private static BigDecimal selectWorstRms(
-            BigDecimal alignment,
-            BigDecimal level
-    ) {
-        if (alignment == null) {
-            return level;
-        }
-
-        if (level == null) {
-            return alignment;
-        }
-
-        return alignment.max(level);
-    }
-
     // Перевод работы в ошибочное состояние
     public void failAnalysis(String statusDescription) {
         if (!isPendingAnalysis()) {
@@ -197,7 +174,6 @@ public class Work {
         }
 
         this.status = WorkStatus.ERROR;
-        this.mark = null;
         this.alignmentRmsMm = null;
         this.levelRmsMm = null;
         this.statusDescription = statusDescription;
@@ -209,10 +185,6 @@ public class Work {
 
     public WorkStatus getStatus() {
         return status;
-    }
-
-    public BigDecimal getMark() {
-        return mark;
     }
 
     public BigDecimal getAlignmentRmsMm() {

@@ -8,6 +8,7 @@ public record MachineStatisticsData(
 		long totalWorks,
 		BigDecimal totalSeconds,
 		BigDecimal totalMillimeters,
-		BigDecimal averageMark,
+		BigDecimal averageAlignmentRmsMm,
+		BigDecimal averageLevelRmsMm,
 		List<MachineWeeklyMillimeters> weeklyMillimeters
 ) {}

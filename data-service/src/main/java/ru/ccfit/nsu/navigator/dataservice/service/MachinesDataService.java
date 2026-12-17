@@ -18,14 +18,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Сервис чтения списка путевых машин с выполненными работами и расчёта статистики по ним
+// Сервис чтения списка путевых машин и статистики по ним
 @Service
 @Transactional(readOnly = true)
 public class MachinesDataService {
 
 	private static final int HOURS_SCALE = 2;
 	private static final int KILOMETERS_SCALE = 3;
-	private static final int MARK_SCALE = 2;
+	private static final int RMS_SCALE = 4;
 	private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
 	private static final BigDecimal MILLIMETERS_PER_KILOMETER = new BigDecimal("1000000");
 
@@ -72,9 +72,8 @@ public class MachinesDataService {
 
 		BigDecimal totalHours = toHours(data.totalSeconds());
 		BigDecimal totalKilometers = toKilometers(data.totalMillimeters());
-		BigDecimal averageMark = data.averageMark() != null
-				? data.averageMark().setScale(MARK_SCALE, RoundingMode.HALF_UP)
-				: null;
+		BigDecimal averageAlignmentRmsMm = scaleRms(data.averageAlignmentRmsMm());
+		BigDecimal averageLevelRmsMm = scaleRms(data.averageLevelRmsMm());
 		List<MachineWeeklyStatisticsResponse> weeklyKilometers = data.weeklyMillimeters().stream()
 				.map(week -> new MachineWeeklyStatisticsResponse(
 						week.weekStart(),
@@ -86,7 +85,8 @@ public class MachinesDataService {
 				totalHours,
 				totalKilometers,
 				data.totalWorks(),
-				averageMark,
+				averageAlignmentRmsMm,
+				averageLevelRmsMm,
 				weeklyKilometers
 		);
 	}
@@ -97,6 +97,10 @@ public class MachinesDataService {
 
 	private BigDecimal toKilometers(BigDecimal totalMillimeters) {
 		return totalMillimeters.divide(MILLIMETERS_PER_KILOMETER, KILOMETERS_SCALE, RoundingMode.HALF_UP);
+	}
+
+	private BigDecimal scaleRms(BigDecimal value) {
+		return value != null ? value.setScale(RMS_SCALE, RoundingMode.HALF_UP) : null;
 	}
 
 	private String normalizeRequiredMachineName(String name) {

@@ -52,7 +52,6 @@ class WorkAnalysisServiceTest {
 		assertEquals(WorkStatus.DONE, work.getStatus());
 		assertEquals(new BigDecimal("1.3300"), work.getAlignmentRmsMm());
 		assertEquals(new BigDecimal("1.8200"), work.getLevelRmsMm());
-		assertEquals(new BigDecimal("1.8200"), work.getMark());
 		assertNull(work.getStatusDescription());
 
 		verify(workRepository).save(work);

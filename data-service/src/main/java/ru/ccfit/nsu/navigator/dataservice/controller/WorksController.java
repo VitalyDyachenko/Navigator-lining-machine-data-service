@@ -88,10 +88,15 @@ public class WorksController {
 			)
 			@RequestParam(required = false) String trackNumber,
 			@Parameter(
-					description = "Сортировка по оценке (без учёта регистра); при отсутствии - по дате выправки по убыванию",
+					description = "Сортировка по оценке рихтовки (без учёта регистра, строки с null в конце); нельзя использовать одновременно с levelRmsMmSort",
 					schema = @Schema(allowableValues = {"asc", "desc"})
 			)
-			@RequestParam(required = false) String markSort,
+			@RequestParam(required = false) String alignmentRmsMmSort,
+			@Parameter(
+					description = "Сортировка по оценке уровня (без учёта регистра, строки с null в конце); нельзя использовать одновременно с alignmentRmsMmSort",
+					schema = @Schema(allowableValues = {"asc", "desc"})
+			)
+			@RequestParam(required = false) String levelRmsMmSort,
 			@Parameter(
 					description = "Номер страницы (начиная с 0)",
 					schema = @Schema(defaultValue = "0", minimum = "0")
@@ -105,7 +110,16 @@ public class WorksController {
 	) {
 		return ResponseEntity.ok(
 				workDataService.getWorksTable(
-						from, to, machineName, machineNumber, peregonName, trackNumber, markSort, page, size
+						from,
+						to,
+						machineName,
+						machineNumber,
+						peregonName,
+						trackNumber,
+						alignmentRmsMmSort,
+						levelRmsMmSort,
+						page,
+						size
 				)
 		);
 	}
@@ -143,7 +157,7 @@ public class WorksController {
 		return ResponseEntity.ok(workDataService.getWorkFilesStatus(from, to, status, page, size));
 	}
 
-	// Получение статуса обработки и оценки работы
+	// Получение статуса обработки и оценок работы
 	@Operation(summary = "Получить оценку работы")
 	@GetMapping("/{id}/evaluation")
 	public ResponseEntity<WorkEvaluationResponse> getWorkEvaluation(@PathVariable Long id) {

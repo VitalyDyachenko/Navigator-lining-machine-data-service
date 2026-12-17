@@ -11,7 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
@@ -78,8 +78,7 @@ class WorkRepositoryImplTest {
 						1L,
 						"#83000235",
 						WorkStatus.DONE,
-						null,
-						new BigDecimal("8.50")
+						null
 				)
 		));
 
@@ -100,12 +99,13 @@ class WorkRepositoryImplTest {
 						"1",
 						new BigDecimal("625000"),
 						new BigDecimal("1800"),
-						new BigDecimal("8.50")
+						new BigDecimal("1.3300"),
+						new BigDecimal("1.8200")
 				}
 		));
 
 		lenient().when(entityManager.createNativeQuery(
-				argThat(sql -> sql != null && sql.contains("AVG(w.mark)"))
+				argThat(sql -> sql != null && sql.contains("AVG(w.alignment_rms_mm)"))
 		)).thenReturn(summaryStatsQuery);
 		lenient().when(entityManager.createNativeQuery(
 				argThat(sql -> sql != null && sql.startsWith("SELECT COALESCE(SUM(EXTRACT(EPOCH"))
@@ -126,6 +126,7 @@ class WorkRepositoryImplTest {
 				null,
 				null,
 				null,
+				null,
 				PageRequest.of(0, 50)
 		);
 
@@ -135,6 +136,8 @@ class WorkRepositoryImplTest {
 		assertEquals("ТЯГУН - АЛАМБАЙ", row.peregon());
 		assertEquals("1", row.trackNumber());
 		assertEquals(new BigDecimal("1250"), row.metersPerHour());
+		assertEquals(new BigDecimal("1.3300"), row.alignmentRmsMm());
+		assertEquals(new BigDecimal("1.8200"), row.levelRmsMm());
 
 		ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
 		verify(entityManager, times(2)).createNativeQuery(sqlCaptor.capture());
@@ -157,9 +160,9 @@ class WorkRepositoryImplTest {
 		verify(worksDataQuery).setMaxResults(50);
 	}
 
-	// Проверка включения всех фильтров, сортировки по возрастанию оценки и смещения страницы
+	// Проверка включения всех фильтров, сортировки по возрастанию оценки рихтовки и смещения страницы
 	@Test
-	void findDoneWorkSummaries_withDatesFiltersAscSortAndPage_shouldApplyOffsetAndLimit() {
+	void findDoneWorkSummaries_withDatesFiltersAlignmentAscSortAndPage_shouldApplyOffsetAndLimit() {
 		LocalDateTime from = LocalDateTime.of(2020, 1, 1, 0, 0);
 		LocalDateTime to = LocalDateTime.of(2026, 1, 1, 0, 0);
 		lenient().when(worksCountQuery.getSingleResult()).thenReturn(120L);
@@ -171,7 +174,8 @@ class WorkRepositoryImplTest {
 				74L,
 				"ТЯГУН - АЛАМБАЙ",
 				"1",
-				MarkSortDirection.ASC,
+				SortDirection.ASC,
+				null,
 				PageRequest.of(2, 25)
 		);
 
@@ -191,7 +195,7 @@ class WorkRepositoryImplTest {
 		assertTrue(dataSql.contains("AND w.machine_number = :machineNumber"));
 		assertTrue(dataSql.contains("AND p.name = :peregonName"));
 		assertTrue(dataSql.contains("AND w.track_number = :trackNumber"));
-		assertTrue(dataSql.endsWith("ORDER BY w.mark ASC, c.correction_time DESC, w.id DESC"));
+		assertTrue(dataSql.endsWith("ORDER BY w.alignment_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC"));
 
 		verify(worksDataQuery).setParameter("fromInclusive", from);
 		verify(worksDataQuery).setParameter("toExclusive", to);
@@ -201,6 +205,28 @@ class WorkRepositoryImplTest {
 		verify(worksDataQuery).setParameter("trackNumber", "1");
 		verify(worksDataQuery).setFirstResult(50);
 		verify(worksDataQuery).setMaxResults(25);
+	}
+
+	// Проверка сортировки по убыванию оценки уровня с размещением null в конце
+	@Test
+	void findDoneWorkSummaries_withLevelDescSort_shouldOrderByLevelDescNullsLast() {
+		repository.findDoneWorkSummaries(
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				SortDirection.DESC,
+				PageRequest.of(0, 50)
+		);
+
+		ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+		verify(entityManager, times(2)).createNativeQuery(sqlCaptor.capture());
+		String dataSql = sqlCaptor.getAllValues().get(1);
+
+		assertTrue(dataSql.endsWith("ORDER BY w.level_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC"));
 	}
 
 	// Проверка расчёта скорости выправки при отсутствии фрагментов, нулевой длительности и округлении
@@ -217,7 +243,8 @@ class WorkRepositoryImplTest {
 						null,
 						null,
 						null,
-						new BigDecimal("8.50")
+						new BigDecimal("1.3300"),
+						null
 				},
 				new Object[]{
 						2L,
@@ -228,7 +255,8 @@ class WorkRepositoryImplTest {
 						"2",
 						new BigDecimal("100000"),
 						BigDecimal.ZERO,
-						new BigDecimal("9.00")
+						null,
+						new BigDecimal("2.1500")
 				},
 				new Object[]{
 						3L,
@@ -239,11 +267,13 @@ class WorkRepositoryImplTest {
 						"1",
 						new BigDecimal("500500"),
 						new BigDecimal("3600"),
-						new BigDecimal("7.50")
+						new BigDecimal("1.5000"),
+						new BigDecimal("1.9000")
 				}
 		));
 
 		Page<WorkSummaryResponse> result = repository.findDoneWorkSummaries(
+				null,
 				null,
 				null,
 				null,
@@ -256,7 +286,11 @@ class WorkRepositoryImplTest {
 
 		assertNull(result.getContent().get(0).trackNumber());
 		assertNull(result.getContent().get(0).metersPerHour());
+		assertEquals(new BigDecimal("1.3300"), result.getContent().get(0).alignmentRmsMm());
+		assertNull(result.getContent().get(0).levelRmsMm());
 		assertNull(result.getContent().get(1).metersPerHour());
+		assertNull(result.getContent().get(1).alignmentRmsMm());
+		assertEquals(new BigDecimal("2.1500"), result.getContent().get(1).levelRmsMm());
 		assertEquals(new BigDecimal("501"), result.getContent().get(2).metersPerHour());
 	}
 
@@ -272,7 +306,8 @@ class WorkRepositoryImplTest {
 				null,
 				null,
 				null,
-				MarkSortDirection.DESC,
+				SortDirection.DESC,
+				null,
 				PageRequest.of(1, 50)
 		);
 
@@ -364,7 +399,8 @@ class WorkRepositoryImplTest {
 		lenient().when(summaryStatsQuery.getSingleResult()).thenReturn(new Object[]{
 				3L,
 				new BigDecimal("3786875"),
-				new BigDecimal("8.755")
+				new BigDecimal("1.33005"),
+				new BigDecimal("1.82504")
 		});
 		lenient().when(hoursStatsQuery.getSingleResult()).thenReturn(new BigDecimal("13020"));
 		lenient().when(weeklyStatsQuery.getResultList()).thenReturn(List.of(
@@ -382,7 +418,8 @@ class WorkRepositoryImplTest {
 		assertEquals(3L, result.totalWorks());
 		assertEquals(new BigDecimal("13020"), result.totalSeconds());
 		assertEquals(new BigDecimal("3786875"), result.totalMillimeters());
-		assertEquals(new BigDecimal("8.755"), result.averageMark());
+		assertEquals(new BigDecimal("1.33005"), result.averageAlignmentRmsMm());
+		assertEquals(new BigDecimal("1.82504"), result.averageLevelRmsMm());
 		assertEquals(
 				List.of(
 						new MachineWeeklyMillimeters(LocalDate.of(2025, 9, 8), new BigDecimal("2670625")),
@@ -419,6 +456,7 @@ class WorkRepositoryImplTest {
 		lenient().when(summaryStatsQuery.getSingleResult()).thenReturn(new Object[]{
 				0L,
 				BigDecimal.ZERO,
+				null,
 				null
 		});
 
@@ -432,7 +470,8 @@ class WorkRepositoryImplTest {
 		assertEquals(0L, result.totalWorks());
 		assertEquals(BigDecimal.ZERO, result.totalSeconds());
 		assertEquals(BigDecimal.ZERO, result.totalMillimeters());
-		assertNull(result.averageMark());
+		assertNull(result.averageAlignmentRmsMm());
+		assertNull(result.averageLevelRmsMm());
 		assertEquals(List.of(), result.weeklyMillimeters());
 
 		ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);

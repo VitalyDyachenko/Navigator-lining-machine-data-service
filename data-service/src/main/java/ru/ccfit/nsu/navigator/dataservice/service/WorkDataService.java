@@ -5,7 +5,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.ccfit.nsu.navigator.dataservice.dto.MarkSortDirection;
+import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
@@ -42,14 +42,23 @@ public class WorkDataService {
 			Long machineNumber,
 			String peregonName,
 			String trackNumber,
-			String markSortRaw,
+			String alignmentRmsMmSortRaw,
+			String levelRmsMmSortRaw,
 			int page,
 			int size
 	) {
 		validatePeriod(from, to);
 		validateMachineNumber(machineNumber);
 		validatePagination(page, size);
-		MarkSortDirection markSort = MarkSortDirection.fromQueryParam(markSortRaw);
+		SortDirection alignmentRmsMmSort = SortDirection.fromQueryParam(
+				alignmentRmsMmSortRaw,
+				"alignmentRmsMmSort"
+		);
+		SortDirection levelRmsMmSort = SortDirection.fromQueryParam(
+				levelRmsMmSortRaw,
+				"levelRmsMmSort"
+		);
+		validateSortParameters(alignmentRmsMmSort, levelRmsMmSort);
 		String normalizedMachineName = normalizeOptionalFilter(machineName);
 		String normalizedPeregonName = normalizeOptionalFilter(peregonName);
 		String normalizedTrackNumber = normalizeOptionalFilter(trackNumber);
@@ -66,7 +75,8 @@ public class WorkDataService {
 				machineNumber,
 				normalizedPeregonName,
 				normalizedTrackNumber,
-				markSort,
+				alignmentRmsMmSort,
+				levelRmsMmSort,
 				pageable
 		);
 		return new WorksTableResponse(
@@ -107,6 +117,17 @@ public class WorkDataService {
 				result.getTotalElements(),
 				result.getTotalPages()
 		);
+	}
+
+	private void validateSortParameters(
+			SortDirection alignmentRmsMmSort,
+			SortDirection levelRmsMmSort
+	) {
+		if (alignmentRmsMmSort != null && levelRmsMmSort != null) {
+			throw new InvalidFilterException(
+					"Parameters 'alignmentRmsMmSort' and 'levelRmsMmSort' cannot be used together"
+			);
+		}
 	}
 
 	private void validatePeriod(LocalDate from, LocalDate to) {
