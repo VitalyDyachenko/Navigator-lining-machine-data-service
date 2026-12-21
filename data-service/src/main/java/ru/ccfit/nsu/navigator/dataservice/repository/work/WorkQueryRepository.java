@@ -6,26 +6,22 @@ import jakarta.persistence.TypedQuery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
-import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
-import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
-import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
-// Реализация динамических запросов таблиц и статистики работ через EntityManager
+// Репозиторий динамических запросов чтения таблиц работ и статусов загрузки
 @Repository
-public class WorkRepositoryImpl implements WorkRepositoryCustom {
+public class WorkQueryRepository {
 
 	private static final int METERS_PER_HOUR_SCALE = 0;
 	private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
@@ -68,7 +64,7 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			""";
 
 	private static final String FILES_STATUS_SELECT_PROJECTION = """
-			SELECT new ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse(
+			SELECT new ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesStatusData(
 				w.uploadTime,
 				w.id,
 				wf.filename,
@@ -82,46 +78,22 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 			JOIN WorkFiles wf ON wf.id = w.id
 			""";
 
-	private static final String MACHINE_STATS_SUMMARY_SELECT = """
-			SELECT COUNT(w.id),
-			       COALESCE(SUM(CAST(w.step_count AS NUMERIC) * w.step_size_mm), 0),
-			       AVG(w.alignment_rms_mm),
-			       AVG(w.level_rms_mm)
-			FROM works w
-			JOIN correction c ON c.work_id = w.id
-			""";
-
-	private static final String MACHINE_STATS_HOURS_SELECT = """
-			SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (cf.end_time - cf.start_time))), 0)
-			FROM works w
-			JOIN correction c ON c.work_id = w.id
-			JOIN correction_fragment cf ON cf.work_id = c.work_id
-			""";
-
-	private static final String MACHINE_STATS_WEEKLY_SELECT = """
-			SELECT CAST(date_trunc('week', c.correction_time) AS DATE) AS week_start,
-			       COALESCE(SUM(CAST(w.step_count AS NUMERIC) * w.step_size_mm), 0) AS total_millimeters
-			FROM works w
-			JOIN correction c ON c.work_id = w.id
-			""";
-
 	private final EntityManager entityManager;
 
-	public WorkRepositoryImpl(EntityManager entityManager) {
+	public WorkQueryRepository(EntityManager entityManager) {
 		this.entityManager = entityManager;
 	}
 
-	// Построение нативного запроса подсчёта и выборки страницы выполненных работ с фильтрами и сортировкой
-	@Override
-	public Page<WorkSummaryResponse> findDoneWorkSummaries(
+	// Выборка страницы выполненных работ с фильтрами и сортировкой по RMS
+	public Page<WorkSummaryData> findDoneWorkSummaries(
 			LocalDateTime fromInclusive,
 			LocalDateTime toExclusive,
 			String machineName,
 			Long machineNumber,
 			String peregonName,
 			String trackNumber,
-			SortDirection alignmentRmsMmSort,
-			SortDirection levelRmsMmSort,
+			Sort.Direction alignmentRmsMmSort,
+			Sort.Direction levelRmsMmSort,
 			Pageable pageable
 	) {
 		String whereClause = buildDoneWorksWhereClause(
@@ -132,7 +104,6 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				peregonName,
 				trackNumber
 		);
-
 		Query countQuery = entityManager.createNativeQuery(WORKS_COUNT_SELECT + WORKS_COUNT_FROM + whereClause);
 		bindDoneWorksParameters(
 				countQuery,
@@ -144,11 +115,9 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 				trackNumber
 		);
 		long totalElements = toLong(countQuery.getSingleResult());
-
 		if (totalElements == 0L || pageable.getOffset() >= totalElements) {
 			return new PageImpl<>(List.of(), pageable, totalElements);
 		}
-
 		String dataSql = WORKS_DATA_SELECT
 				+ WORKS_DATA_FROM
 				+ whereClause
@@ -165,26 +134,23 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		);
 		dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
 		dataQuery.setMaxResults(pageable.getPageSize());
-
 		@SuppressWarnings("unchecked")
 		List<Object[]> rows = dataQuery.getResultList();
-		List<WorkSummaryResponse> content = new ArrayList<>(rows.size());
+		List<WorkSummaryData> content = new ArrayList<>(rows.size());
 		for (Object[] row : rows) {
 			content.add(mapWorkSummaryRow(row));
 		}
 		return new PageImpl<>(content, pageable, totalElements);
 	}
 
-	// Построение запроса подсчёта и выборки страницы статусов загруженных файлов работ
-	@Override
-	public Page<WorkFilesStatusResponse> findWorkFilesStatuses(
+	// Выборка страницы статусов загруженных файлов работ
+	public Page<WorkFilesStatusData> findWorkFilesStatuses(
 			Instant fromInclusive,
 			Instant toExclusive,
 			WorkStatus status,
 			Pageable pageable
 	) {
 		String fromAndWhereClause = FILES_STATUS_BASE_FROM + buildFilesStatusWhereClause(fromInclusive, toExclusive, status);
-
 		TypedQuery<Long> countQuery = entityManager.createQuery(
 				"SELECT COUNT(w.id)\n" + fromAndWhereClause,
 				Long.class
@@ -192,82 +158,25 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		bindFilesStatusParameters(countQuery, fromInclusive, toExclusive, status);
 		Long totalResult = countQuery.getSingleResult();
 		long totalElements = totalResult != null ? totalResult : 0L;
-
 		if (totalElements == 0L || pageable.getOffset() >= totalElements) {
 			return new PageImpl<>(List.of(), pageable, totalElements);
 		}
-
 		String dataJpql = FILES_STATUS_SELECT_PROJECTION
 				+ fromAndWhereClause
 				+ "ORDER BY w.uploadTime DESC, w.id DESC";
-		TypedQuery<WorkFilesStatusResponse> dataQuery = entityManager.createQuery(
+		TypedQuery<WorkFilesStatusData> dataQuery = entityManager.createQuery(
 				dataJpql,
-				WorkFilesStatusResponse.class
+				WorkFilesStatusData.class
 		);
 		bindFilesStatusParameters(dataQuery, fromInclusive, toExclusive, status);
 		dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
 		dataQuery.setMaxResults(pageable.getPageSize());
-
-		List<WorkFilesStatusResponse> content = dataQuery.getResultList();
+		List<WorkFilesStatusData> content = dataQuery.getResultList();
 		return new PageImpl<>(content, pageable, totalElements);
 	}
 
-	// Выполнение нативных запросов агрегированной и недельной статистики по машине
-	@Override
-	public MachineStatisticsData findMachineStatistics(
-			String machineName,
-			Long machineNumber,
-			LocalDateTime fromInclusive,
-			LocalDateTime toExclusive
-	) {
-		String whereClause = buildMachineStatisticsWhereClause(fromInclusive, toExclusive);
-
-		Query summaryQuery = entityManager.createNativeQuery(MACHINE_STATS_SUMMARY_SELECT + whereClause);
-		bindMachineStatisticsParameters(summaryQuery, machineName, machineNumber, fromInclusive, toExclusive);
-		Object[] summaryRow = (Object[]) summaryQuery.getSingleResult();
-
-		long totalWorks = toLong(summaryRow[0]);
-		if (totalWorks == 0L) {
-			return new MachineStatisticsData(0L, BigDecimal.ZERO, BigDecimal.ZERO, null, null, List.of());
-		}
-
-		BigDecimal totalMillimeters = toBigDecimal(summaryRow[1]);
-		BigDecimal averageAlignmentRmsMm = summaryRow[2] != null ? toBigDecimal(summaryRow[2]) : null;
-		BigDecimal averageLevelRmsMm = summaryRow[3] != null ? toBigDecimal(summaryRow[3]) : null;
-
-		Query hoursQuery = entityManager.createNativeQuery(MACHINE_STATS_HOURS_SELECT + whereClause);
-		bindMachineStatisticsParameters(hoursQuery, machineName, machineNumber, fromInclusive, toExclusive);
-		BigDecimal totalSeconds = toBigDecimal(hoursQuery.getSingleResult());
-
-		String weeklySql = MACHINE_STATS_WEEKLY_SELECT
-				+ whereClause
-				+ "GROUP BY CAST(date_trunc('week', c.correction_time) AS DATE)\n"
-				+ "ORDER BY week_start ASC";
-		Query weeklyQuery = entityManager.createNativeQuery(weeklySql);
-		bindMachineStatisticsParameters(weeklyQuery, machineName, machineNumber, fromInclusive, toExclusive);
-
-		@SuppressWarnings("unchecked")
-		List<Object[]> weeklyRows = weeklyQuery.getResultList();
-		List<MachineWeeklyMillimeters> weeklyMillimeters = new ArrayList<>(weeklyRows.size());
-		for (Object[] row : weeklyRows) {
-			weeklyMillimeters.add(new MachineWeeklyMillimeters(
-					toLocalDate(row[0]),
-					toBigDecimal(row[1])
-			));
-		}
-
-		return new MachineStatisticsData(
-				totalWorks,
-				totalSeconds,
-				totalMillimeters,
-				averageAlignmentRmsMm,
-				averageLevelRmsMm,
-				weeklyMillimeters
-		);
-	}
-
-	private WorkSummaryResponse mapWorkSummaryRow(Object[] row) {
-		return new WorkSummaryResponse(
+	private WorkSummaryData mapWorkSummaryRow(Object[] row) {
+		return new WorkSummaryData(
 				toLong(row[0]),
 				toLocalDateTime(row[1]),
 				toStringOrNull(row[2]),
@@ -393,40 +302,23 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		}
 	}
 
-	private String buildMachineStatisticsWhereClause(
-			LocalDateTime fromInclusive,
-			LocalDateTime toExclusive
+	private String resolveOrderByClause(
+			Sort.Direction alignmentRmsMmSort,
+			Sort.Direction levelRmsMmSort
 	) {
-		StringBuilder sql = new StringBuilder("""
-				WHERE w.status = :status
-				  AND w.machine_name = :machineName
-				  AND w.machine_number = :machineNumber
-				""");
-		if (fromInclusive != null) {
-			sql.append("  AND c.correction_time >= :fromInclusive\n");
+		if (alignmentRmsMmSort == Sort.Direction.ASC) {
+			return "ORDER BY w.alignment_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC";
 		}
-		if (toExclusive != null) {
-			sql.append("  AND c.correction_time < :toExclusive\n");
+		if (alignmentRmsMmSort == Sort.Direction.DESC) {
+			return "ORDER BY w.alignment_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC";
 		}
-		return sql.toString();
-	}
-
-	private void bindMachineStatisticsParameters(
-			Query query,
-			String machineName,
-			Long machineNumber,
-			LocalDateTime fromInclusive,
-			LocalDateTime toExclusive
-	) {
-		query.setParameter("status", WorkStatus.DONE.getDbValue());
-		query.setParameter("machineName", machineName);
-		query.setParameter("machineNumber", machineNumber);
-		if (fromInclusive != null) {
-			query.setParameter("fromInclusive", fromInclusive);
+		if (levelRmsMmSort == Sort.Direction.ASC) {
+			return "ORDER BY w.level_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC";
 		}
-		if (toExclusive != null) {
-			query.setParameter("toExclusive", toExclusive);
+		if (levelRmsMmSort == Sort.Direction.DESC) {
+			return "ORDER BY w.level_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC";
 		}
+		return "ORDER BY c.correction_time DESC, w.id DESC";
 	}
 
 	private long toLong(Object value) {
@@ -452,22 +344,6 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 		return new BigDecimal(value.toString());
 	}
 
-	private LocalDate toLocalDate(Object value) {
-		if (value instanceof LocalDate localDate) {
-			return localDate;
-		}
-		if (value instanceof Date sqlDate) {
-			return sqlDate.toLocalDate();
-		}
-		if (value instanceof LocalDateTime localDateTime) {
-			return localDateTime.toLocalDate();
-		}
-		if (value instanceof Timestamp timestamp) {
-			return timestamp.toLocalDateTime().toLocalDate();
-		}
-		return LocalDate.parse(value.toString());
-	}
-
 	private LocalDateTime toLocalDateTime(Object value) {
 		if (value instanceof LocalDateTime localDateTime) {
 			return localDateTime;
@@ -483,24 +359,5 @@ public class WorkRepositoryImpl implements WorkRepositoryCustom {
 
 	private String toStringOrNull(Object value) {
 		return value != null ? value.toString() : null;
-	}
-
-	private String resolveOrderByClause(
-			SortDirection alignmentRmsMmSort,
-			SortDirection levelRmsMmSort
-	) {
-		if (alignmentRmsMmSort == SortDirection.ASC) {
-			return "ORDER BY w.alignment_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC";
-		}
-		if (alignmentRmsMmSort == SortDirection.DESC) {
-			return "ORDER BY w.alignment_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC";
-		}
-		if (levelRmsMmSort == SortDirection.ASC) {
-			return "ORDER BY w.level_rms_mm ASC NULLS LAST, c.correction_time DESC, w.id DESC";
-		}
-		if (levelRmsMmSort == SortDirection.DESC) {
-			return "ORDER BY w.level_rms_mm DESC NULLS LAST, c.correction_time DESC, w.id DESC";
-		}
-		return "ORDER BY c.correction_time DESC, w.id DESC";
 	}
 }

@@ -22,7 +22,11 @@ public class TrackDataService {
 
 	// Получение списка уникальных пар перегона и номера пути для фильтрации
 	public TracksResponse getTracks() {
-		List<TrackSummaryResponse> tracks = workRepository.findDistinctDoneWorkTracks(WorkStatus.DONE);
+		List<TrackSummaryResponse> tracks = workRepository
+				.findDistinctDoneWorkTracks(WorkStatus.DONE)
+				.stream()
+				.map(track -> new TrackSummaryResponse(track.peregon(), track.trackNumber()))
+				.toList();
 		return new TracksResponse(tracks);
 	}
 }

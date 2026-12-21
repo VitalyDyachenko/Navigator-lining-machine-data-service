@@ -12,7 +12,6 @@ import ru.ccfit.nsu.navigator.dataservice.parser.crm.model.CrmCorrection;
 import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmCalculation;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvSurvey;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesRepository;
-import ru.ccfit.nsu.navigator.dataservice.service.upload.ParsedWorkFiles;
 
 import java.util.List;
 import java.util.Map;
@@ -25,7 +24,6 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class WorkPersistenceServiceTest {
-
 	@Mock
 	private SurveyPersistenceService surveyPersistenceService;
 	@Mock
@@ -56,8 +54,7 @@ class WorkPersistenceServiceTest {
 		SrvSurvey survey = new SrvSurvey(null, Map.of(), List.of(), List.of(), null);
 		PrmCalculation calculation = new PrmCalculation(null, Map.of(), null, List.of(), List.of());
 		CrmCorrection correction = new CrmCorrection(null, List.of());
-
-		ParsedWorkFiles work = new ParsedWorkFiles(
+		WorkPersistenceData work = new WorkPersistenceData(
 				"work2",
 				srvBytes,
 				prmBytes,
@@ -66,13 +63,11 @@ class WorkPersistenceServiceTest {
 				calculation,
 				correction
 		);
-
 		when(surveyPersistenceService.save(survey)).thenReturn(77L);
 
 		Long workId = service.save(work);
 
 		assertEquals(77L, workId);
-
 		InOrder order = inOrder(
 				surveyPersistenceService,
 				calculationPersistenceService,
@@ -82,7 +77,6 @@ class WorkPersistenceServiceTest {
 		order.verify(surveyPersistenceService).save(survey);
 		order.verify(calculationPersistenceService).save(77L, calculation);
 		order.verify(correctionPersistenceService).save(77L, correction);
-
 		ArgumentCaptor<WorkFiles> filesCaptor = ArgumentCaptor.forClass(WorkFiles.class);
 		order.verify(filesRepository).save(filesCaptor.capture());
 

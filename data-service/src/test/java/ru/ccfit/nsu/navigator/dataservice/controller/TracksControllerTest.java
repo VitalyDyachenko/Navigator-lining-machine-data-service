@@ -9,7 +9,6 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import ru.ccfit.nsu.navigator.dataservice.config.TraceIdFilter;
 import ru.ccfit.nsu.navigator.dataservice.dto.TrackSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.TracksResponse;
 import ru.ccfit.nsu.navigator.dataservice.service.TrackDataService;

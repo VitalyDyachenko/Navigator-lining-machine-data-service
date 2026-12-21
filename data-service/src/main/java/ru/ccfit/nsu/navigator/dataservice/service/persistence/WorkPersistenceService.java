@@ -3,12 +3,10 @@ package ru.ccfit.nsu.navigator.dataservice.service.persistence;
 import org.springframework.stereotype.Service;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesRepository;
-import ru.ccfit.nsu.navigator.dataservice.service.upload.ParsedWorkFiles;
 
 // Единый фасад сохранения всех таблиц и исходных файлов работы в рамках транзакции
 @Service
 public class WorkPersistenceService {
-
 	private final SurveyPersistenceService surveyPersistenceService;
 	private final CalculationPersistenceService calculationPersistenceService;
 	private final CorrectionPersistenceService correctionPersistenceService;
@@ -27,7 +25,7 @@ public class WorkPersistenceService {
 	}
 
 	// Сохранение данных съёмки, проекта, выправки и исходного комплекта файлов работы
-	public Long save(ParsedWorkFiles work) {
+	public Long save(WorkPersistenceData work) {
 		Long workId = surveyPersistenceService.save(work.survey());
 		calculationPersistenceService.save(workId, work.calculation());
 		correctionPersistenceService.save(workId, work.correction());
@@ -40,7 +38,6 @@ public class WorkPersistenceService {
 				work.correctionBytes()
 		);
 		filesRepository.save(files);
-
 		return workId;
 	}
 }

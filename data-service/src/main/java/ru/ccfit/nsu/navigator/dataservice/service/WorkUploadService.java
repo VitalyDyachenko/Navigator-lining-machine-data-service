@@ -4,6 +4,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import ru.ccfit.nsu.navigator.dataservice.messaging.WorkAnalysisRequestedEvent;
+import ru.ccfit.nsu.navigator.dataservice.persistence.DatabaseTransactionExecutor;
+import ru.ccfit.nsu.navigator.dataservice.service.persistence.WorkPersistenceData;
 import ru.ccfit.nsu.navigator.dataservice.service.persistence.WorkPersistenceService;
 import ru.ccfit.nsu.navigator.dataservice.service.upload.ParsedWorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.service.upload.ValidatedWorkFiles;
@@ -16,7 +18,6 @@ import java.io.IOException;
 // Оркестрация валидации, разбора, сохранения комплекта файлов работы и запуска анализа
 @Service
 public class WorkUploadService {
-
 	private final WorkFilesValidator filesValidator;
 	private final WorkFilesParser filesParser;
 	private final WorkValidator workValidator;
@@ -54,8 +55,18 @@ public class WorkUploadService {
 		ParsedWorkFiles parsedWork = filesParser.parse(validatedFiles);
 		workValidator.validate(parsedWork);
 
+		WorkPersistenceData persistenceData = new WorkPersistenceData(
+				parsedWork.baseFilename(),
+				parsedWork.surveyBytes(),
+				parsedWork.calculationBytes(),
+				parsedWork.correctionBytes(),
+				parsedWork.survey(),
+				parsedWork.calculation(),
+				parsedWork.correction()
+		);
+
 		return transactionExecutor.execute(() -> {
-			Long workId = workPersistenceService.save(parsedWork);
+			Long workId = workPersistenceService.save(persistenceData);
 			eventPublisher.publishEvent(new WorkAnalysisRequestedEvent(workId));
 			return workId;
 		});

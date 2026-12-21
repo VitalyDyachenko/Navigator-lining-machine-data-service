@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.repository.work;
+package ru.ccfit.nsu.navigator.dataservice.repository.machine;
 
 import java.math.BigDecimal;
 import java.util.List;

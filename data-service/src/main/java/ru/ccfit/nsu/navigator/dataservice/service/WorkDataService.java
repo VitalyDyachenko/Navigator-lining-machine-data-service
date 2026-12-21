@@ -3,21 +3,24 @@ package ru.ccfit.nsu.navigator.dataservice.service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
-import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesStatusData;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkQueryRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkSummaryData;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Locale;
 
 // Сервис чтения таблиц выполненных работ и статусов загрузки работ
@@ -28,10 +31,10 @@ public class WorkDataService {
 	public static final int DEFAULT_PAGE_SIZE = 50;
 	public static final int MAX_PAGE_SIZE = 200;
 
-	private final WorkRepository workRepository;
+	private final WorkQueryRepository workQueryRepository;
 
-	public WorkDataService(WorkRepository workRepository) {
-		this.workRepository = workRepository;
+	public WorkDataService(WorkQueryRepository workQueryRepository) {
+		this.workQueryRepository = workQueryRepository;
 	}
 
 	// Валидация параметров запроса и загрузка страницы таблицы работ со статусом DONE
@@ -68,25 +71,46 @@ public class WorkDataService {
 		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
 		Pageable pageable = PageRequest.of(page, size);
 
-		Page<WorkSummaryResponse> result = workRepository.findDoneWorkSummaries(
+		Page<WorkSummaryData> result = workQueryRepository.findDoneWorkSummaries(
 				fromInclusive,
 				toExclusive,
 				normalizedMachineName,
 				machineNumber,
 				normalizedPeregonName,
 				normalizedTrackNumber,
-				alignmentRmsMmSort,
-				levelRmsMmSort,
+				toSpringDirection(alignmentRmsMmSort),
+				toSpringDirection(levelRmsMmSort),
 				pageable
 		);
+		List<WorkSummaryResponse> content = result.getContent().stream()
+				.map(row -> new WorkSummaryResponse(
+						row.id(),
+						row.date(),
+						row.machine(),
+						row.machineNumber(),
+						row.peregon(),
+						row.trackNumber(),
+						row.metersPerHour(),
+						row.alignmentRmsMm(),
+						row.levelRmsMm()
+				))
+				.toList();
 		return new WorksTableResponse(
-				result.getContent(),
+				content,
 				result.getNumber(),
 				result.getSize(),
 				result.getTotalElements(),
 				result.getTotalPages()
 		);
 	}
+
+	private Sort.Direction toSpringDirection(SortDirection direction) {
+		if (direction == null) {
+			return null;
+		}
+		return direction == SortDirection.ASC ? Sort.Direction.ASC : Sort.Direction.DESC;
+	}
+
 
 	// Валидация параметров и загрузка страницы таблицы статусов загрузки работ в UTC
 	public WorkFilesStatusTableResponse getWorkFilesStatus(
@@ -104,14 +128,23 @@ public class WorkDataService {
 		Instant toExclusive = to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : null;
 		Pageable pageable = PageRequest.of(page, size);
 
-		Page<WorkFilesStatusResponse> result = workRepository.findWorkFilesStatuses(
+		Page<WorkFilesStatusData> result = workQueryRepository.findWorkFilesStatuses(
 				fromInclusive,
 				toExclusive,
 				status,
 				pageable
 		);
+		List<WorkFilesStatusResponse> content = result.getContent().stream()
+				.map(row -> new WorkFilesStatusResponse(
+						row.uploadTime(),
+						row.id(),
+						row.filename(),
+						row.status(),
+						row.statusDescription()
+				))
+				.toList();
 		return new WorkFilesStatusTableResponse(
-				result.getContent(),
+				content,
 				result.getNumber(),
 				result.getSize(),
 				result.getTotalElements(),

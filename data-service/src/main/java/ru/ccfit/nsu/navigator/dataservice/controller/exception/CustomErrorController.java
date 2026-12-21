@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.exception;
+package ru.ccfit.nsu.navigator.dataservice.controller.exception;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;

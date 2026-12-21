@@ -20,6 +20,12 @@ public class AnalysisResultsService {
 	// Получение оценки работы по идентификатору с проверкой наличия записи
 	public WorkEvaluationResponse getWorkEvaluation(Long id) {
 		return workRepository.findEvaluationById(id)
+				.map(data -> new WorkEvaluationResponse(
+						data.status(),
+						data.statusDescription(),
+						data.alignmentRmsMm(),
+						data.levelRmsMm()
+				))
 				.orElseThrow(() -> new WorkNotFoundException(id));
 	}
 }

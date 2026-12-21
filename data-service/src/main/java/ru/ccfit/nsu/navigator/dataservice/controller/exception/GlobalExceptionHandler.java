@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.exception;
+package ru.ccfit.nsu.navigator.dataservice.controller.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -19,6 +19,9 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import ru.ccfit.nsu.navigator.dataservice.dto.ErrorResponse;
+import ru.ccfit.nsu.navigator.dataservice.exception.AppException;
+import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
+import ru.ccfit.nsu.navigator.dataservice.persistence.DatabaseFailureClassifier;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;

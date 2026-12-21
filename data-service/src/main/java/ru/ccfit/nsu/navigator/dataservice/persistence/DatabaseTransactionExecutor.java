@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.service;
+package ru.ccfit.nsu.navigator.dataservice.persistence;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import ru.ccfit.nsu.navigator.dataservice.exception.DatabaseFailureClassifier;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 
 import java.util.function.Supplier;

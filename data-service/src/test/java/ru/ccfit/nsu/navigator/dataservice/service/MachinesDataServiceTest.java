@@ -12,8 +12,10 @@ import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
-import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
-import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineWeeklyMillimeters;
+import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineStatisticsData;
+import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineStatisticsRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineSummaryData;
+import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineWeeklyMillimeters;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 
 import java.math.BigDecimal;
@@ -36,27 +38,35 @@ class MachinesDataServiceTest {
 	@Mock
 	private WorkRepository workRepository;
 
+	@Mock
+	private MachineStatisticsRepository machineStatisticsRepository;
+
 	private MachinesDataService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new MachinesDataService(workRepository);
+		service = new MachinesDataService(workRepository, machineStatisticsRepository);
 	}
 
 	// Проверка выдачи списка уникальных машин со статусом DONE
 	@Test
 	void getMachines_shouldReturnSummaries() {
-		List<MachineSummaryResponse> machineRows = List.of(
+		List<MachineSummaryData> storedRows = List.of(
+				new MachineSummaryData("Duomatic 09-32 CSM K", 44L),
+				new MachineSummaryData("Duomatic 09-32 CSM K", 74L),
+				new MachineSummaryData("КВЛ-П", 110L)
+		);
+		List<MachineSummaryResponse> expectedRows = List.of(
 				new MachineSummaryResponse("Duomatic 09-32 CSM K", 44L),
 				new MachineSummaryResponse("Duomatic 09-32 CSM K", 74L),
 				new MachineSummaryResponse("КВЛ-П", 110L)
 		);
-		when(workRepository.findDistinctDoneWorkMachines(WorkStatus.DONE)).thenReturn(machineRows);
+		when(machineStatisticsRepository.findDistinctDoneWorkMachines(WorkStatus.DONE)).thenReturn(storedRows);
 
 		MachinesResponse machines = service.getMachines();
 
-		assertEquals(machineRows, machines.machines());
-		verify(workRepository).findDistinctDoneWorkMachines(WorkStatus.DONE);
+		assertEquals(expectedRows, machines.machines());
+		verify(machineStatisticsRepository).findDistinctDoneWorkMachines(WorkStatus.DONE);
 	}
 
 	// Проверка расчёта и округления статистики машины за период
@@ -67,7 +77,7 @@ class MachinesDataServiceTest {
 				44L,
 				WorkStatus.DONE
 		)).thenReturn(true);
-		when(workRepository.findMachineStatistics(
+		when(machineStatisticsRepository.findMachineStatistics(
 				"Duomatic 09-32 CSM K",
 				44L,
 				LocalDateTime.of(2025, 9, 1, 0, 0),
@@ -113,7 +123,7 @@ class MachinesDataServiceTest {
 				74L,
 				WorkStatus.DONE
 		)).thenReturn(true);
-		when(workRepository.findMachineStatistics(
+		when(machineStatisticsRepository.findMachineStatistics(
 				"Duomatic 09-32 CSM K",
 				74L,
 				LocalDateTime.of(2025, 1, 1, 0, 0),
@@ -155,7 +165,7 @@ class MachinesDataServiceTest {
 				MachineNotFoundException.class,
 				() -> service.getMachineStatistics("Unknown", 999L, null, null)
 		);
-		verify(workRepository, never()).findMachineStatistics(any(), any(), any(), any());
+		verify(machineStatisticsRepository, never()).findMachineStatistics(any(), any(), any(), any());
 	}
 
 	// Проверка валидации параметров статистики машины без обращения к БД
@@ -186,6 +196,6 @@ class MachinesDataServiceTest {
 						LocalDate.of(2025, 9, 1)
 				)
 		);
-		verifyNoInteractions(workRepository);
+		verifyNoInteractions(workRepository, machineStatisticsRepository);
 	}
 }

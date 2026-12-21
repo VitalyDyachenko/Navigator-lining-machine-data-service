@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.exception;
+package ru.ccfit.nsu.navigator.dataservice.controller.exception;
 
 import org.hibernate.exception.JDBCConnectionException;
 import org.junit.jupiter.api.Test;
@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.TransactionSystemException;
+import ru.ccfit.nsu.navigator.dataservice.controller.exception.GlobalExceptionHandler;
 import ru.ccfit.nsu.navigator.dataservice.dto.ErrorResponse;
 
 import java.sql.SQLException;

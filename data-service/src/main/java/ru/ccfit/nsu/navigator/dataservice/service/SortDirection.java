@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.dto;
+package ru.ccfit.nsu.navigator.dataservice.service;
 
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 
