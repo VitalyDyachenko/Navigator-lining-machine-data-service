@@ -3,23 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Навигатор — загрузка работ</title>
+  <title>Навигатор</title>
   <link rel="stylesheet" href="ui/styles.css">
   <script type="module" src="js/upload.js"></script>
 </head>
 <body>
   <aside class="sidebar" aria-label="Навигация">
     <a class="brand" href="#upload" aria-label="Навигатор — загрузка"><img src="ui/logo.svg" alt="" width="143" height="143"></a>
-    <nav>
+    <nav id="upload-navigation">
       <a class="nav-item active" href="#upload" data-screen="upload" aria-current="page"><img src="ui/upload-icon.svg" alt="" width="30" height="31"><span>Загрузка</span></a>
       <a class="nav-item" href="#history" data-screen="history"><img src="ui/history-icon.svg" alt="" width="28" height="34"><span>Просмотр</span></a>
+    </nav>
+    <nav id="analyst-navigation" hidden>
+      <a class="nav-item active" href="#overview" data-screen="overview"><img src="ui/overview-icon.svg" alt="" width="30" height="31"><span>Обзор</span></a>
+      <button class="nav-item" type="button" disabled title="Раздел появится позже"><img src="ui/history-icon.svg" alt="" width="28" height="34"><span>Работы</span></button>
+      <button class="nav-item" type="button" disabled title="Раздел появится позже"><img src="ui/machine-icon.svg" alt="" width="30" height="31"><span>Машины</span></button>
+      <button class="nav-item" type="button" disabled title="Раздел появится позже"><img src="ui/track-icon.svg" alt="" width="30" height="31"><span>Участки</span></button>
     </nav>
   </aside>
   <main>
     <header class="page-header">
       <div class="heading"><h1 id="page-title">Загрузка данных с машины</h1><p id="page-description">Выберите папку, нажав на кнопку, либо перетащите папку в окно загрузки.<br>Папка работы обязательно должна содержать 3 файла с расширениями .crm .prm .srv, иначе загрузка не произойдёт.</p></div>
-      <div class="mode-switch" aria-label="Режим работы"><button type="button" disabled title="Аналитика будет доступна позже">Аналитика</button><span aria-current="true">Загрузка</span></div>
+      <nav class="mode-switch" aria-label="Режим работы"><a href="#overview" data-mode="analyst">Аналитика</a><a href="#upload" data-mode="upload" aria-current="page">Загрузка</a></nav>
     </header>
+    <section id="overview-screen" aria-label="Обзор аналитика" hidden>
+      <div class="overview-toolbar">
+        <p id="overview-range"></p>
+        <div class="overview-controls"><button id="overview-refresh" class="quiet-button" type="button">Обновить</button><label class="visually-hidden" for="overview-period">Период обзора</label><select id="overview-period"><option value="30">Последние 30 дней</option><option value="quarter">Квартал</option><option value="year">Год</option></select></div>
+      </div>
+      <div class="panel-shell overview-kpis" aria-label="Показатели за период">
+        <div class="kpis-inner">
+          <div class="overview-kpi"><strong id="overview-completed">—</strong><span>Выполнено работ</span><small id="overview-completed-change"></small></div>
+          <div class="overview-kpi"><strong id="overview-distance">—</strong><span>Выправлено пути</span><small id="overview-distance-change"></small></div>
+          <div class="overview-kpi"><strong id="overview-pending">—</strong><span>Обрабатывается</span><small>Комплекты сохранены</small></div>
+          <div class="overview-kpi"><strong id="overview-errors">—</strong><span>Ошибки обработки</span><small>Требуют проверки</small></div>
+        </div>
+      </div>
+      <p id="overview-message" class="overview-message" role="status" aria-live="polite"></p>
+      <div class="overview-columns">
+        <section class="panel-shell"><div class="overview-panel">
+          <h2>Состояние обработки</h2>
+          <div class="processing-row error"><div class="processing-heading"><h3>Ошибка обработки</h3><span id="overview-errors-badge" class="badge error">—</span></div><p id="overview-error-detail">Причина доступна в истории загрузок.</p><a id="overview-errors-link" href="#history">Показать ошибки →</a></div>
+          <div class="processing-row pending"><div class="processing-heading"><h3>Обрабатывается</h3><span id="overview-pending-badge" class="badge pending">—</span></div><p>Файлы сохранены. Ожидается результат анализа.</p><a id="overview-pending-link" href="#history">Открыть очередь →</a></div>
+          <div class="processing-row ready"><div class="processing-heading"><h3>Готово</h3><span id="overview-done-badge" class="badge">—</span></div><p>Комплекты с завершённым анализом за период загрузки.</p><a id="overview-done-link" href="#history">Показать готовые комплекты →</a></div>
+          <div class="overview-quality"><h3>Качество выполненных работ</h3><div class="quality-grid"><div><span>Рихтовка · RMS</span><strong id="overview-alignment">—</strong><small id="overview-alignment-count"></small></div><div><span>Уровень · RMS</span><strong id="overview-level">—</strong><small id="overview-level-count"></small></div></div><p>Среднее по работам с рассчитанным результатом, в миллиметрах.</p></div>
+        </div></section>
+        <section class="panel-shell"><div class="overview-panel recent-panel"><h2>Последние комплекты</h2><ul id="overview-recent" class="recent-list"></ul><div class="recent-footer"><a id="overview-history-link" href="#history">Вся история загрузок →</a><p>По дате загрузки, время местное</p></div></div></section>
+      </div>
+      <p class="overview-footnote">Работы, километры и RMS — по дате выправки. Статусы и комплекты — по дате загрузки (UTC).</p>
+      <p id="overview-comparison" class="overview-footnote"></p>
+    </section>
     <section id="upload-screen" aria-label="Загрузка комплекта">
       <div class="panel-shell">
         <form id="upload-form" class="drop-zone" data-state="idle" aria-describedby="folder-help upload-limits">

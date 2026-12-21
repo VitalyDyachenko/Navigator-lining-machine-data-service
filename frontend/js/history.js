@@ -6,7 +6,7 @@ export function connectHistory(view) {
   let filters = {};
   let controller;
   let timer;
-  const visible = () => location.hash === '#history' && !document.hidden;
+  const visible = () => location.hash.split('?')[0] === '#history' && !document.hidden;
   async function load() {
     clearTimeout(timer);
     controller?.abort();
@@ -31,11 +31,22 @@ export function connectHistory(view) {
     if (visible()) load();
     else controller?.abort();
   }
+  function applyRoute() {
+    if (location.hash.split('?')[0] === '#history') {
+      const params = new URLSearchParams(location.hash.split('?')[1] || '');
+      if (params.size) {
+        filters = Object.fromEntries(['from', 'to', 'status'].map(key => [key, params.get(key) || '']));
+        page = 0;
+        view.setHistoryFilters(filters);
+      }
+    }
+    activate();
+  }
   view.onHistoryFilters(values => { filters = values; page = 0; load(); });
   view.onHistoryPage(direction => { page = Math.max(0, page + direction); load(); });
   view.onHistoryRefresh(load);
-  window.addEventListener('hashchange', activate);
+  window.addEventListener('hashchange', applyRoute);
   document.addEventListener('visibilitychange', activate);
-  activate();
+  applyRoute();
   return { refresh: () => { page = 0; if (visible()) load(); } };
 }

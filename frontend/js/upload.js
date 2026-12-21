@@ -3,8 +3,10 @@ import { getWorkFiles } from './work-files.js';
 import { uploadWork } from './api.js';
 import { connectHistory } from './history.js';
 import { view } from '../ui/upload-view.js';
+import { connectOverview } from './overview.js';
 
 const history = connectHistory(view);
+connectOverview();
 async function submitFiles(files) {
   try {
     const entries = getWorkFiles(files);

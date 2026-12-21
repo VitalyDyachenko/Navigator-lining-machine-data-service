@@ -16,6 +16,11 @@ const states = {
 };
 
 export const view = {
+  setHistoryFilters({ from = '', to = '', status = '' }) {
+    $('#history-from').value = from;
+    $('#history-to').value = to;
+    $('#history-status').value = status;
+  },
   getFiles: () => [...input.files],
   isBusy: () => busy,
   onFolderChange: handler => input.addEventListener('change', handler),
@@ -100,8 +105,7 @@ export const view = {
       const dot = document.createElement('img');
       dot.src = 'ui/' + style + '-dot.svg'; dot.width = 7; dot.height = 7; dot.alt = '';
       badge.append(dot, document.createTextNode(label)); state.append(badge);
-      const detail = work.status === 'ERROR' ? work.statusDescription
-        : work.status === 'DONE' && Number.isFinite(work.mark) ? 'Оценка: ' + work.mark.toLocaleString('ru-RU') + ' / 10' : '';
+      const detail = work.status === 'ERROR' ? work.statusDescription : '';
       if (detail) {
         const small = document.createElement('span'); small.className = 'row-detail'; small.textContent = detail; state.append(small);
       }
@@ -120,17 +124,32 @@ button.addEventListener('click', () => input.click());
 $('#choose-another').addEventListener('click', () => { view.setState('idle'); input.click(); });
 form.addEventListener('submit', event => event.preventDefault());
 function navigate() {
-  const history = location.hash === '#history';
+  const route = location.hash.split('?')[0];
+  const history = route === '#history';
+  const overview = route === '#overview';
   $('#history-screen').hidden = !history;
-  $('#upload-screen').hidden = history;
-  $('#page-title').textContent = history ? 'Просмотр загруженных работ' : 'Загрузка данных с машины';
-  if (history) {
+  $('#overview-screen').hidden = !overview;
+  $('#upload-screen').hidden = history || overview;
+  $('#analyst-navigation').hidden = !overview;
+  $('#upload-navigation').hidden = overview;
+  $('.brand').href = overview ? '#overview' : '#upload';
+  $('.brand').setAttribute('aria-label', overview ? 'Навигатор — обзор' : 'Навигатор — загрузка');
+  document.body.dataset.role = overview ? 'analyst' : 'upload';
+  document.querySelectorAll('[data-mode]').forEach(link => {
+    if (link.dataset.mode === (overview ? 'analyst' : 'upload')) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  $('#page-title').textContent = overview ? 'Обзор' : history ? 'Просмотр загруженных работ' : 'Загрузка данных с машины';
+  document.title = `${$('#page-title').textContent} — Навигатор`;
+  if (overview) {
+    $('#page-description').textContent = 'Выполненные работы, обработка комплектов и последние загрузки';
+  } else if (history) {
     $('#page-description').textContent = 'На этой странице вы можете увидеть информацию о ранее загруженных работах. Более подробная информация о работах доступна только из роли Аналитика.';
   } else {
     $('#page-description').innerHTML = initialDescription;
   }
   document.querySelectorAll('[data-screen]').forEach(link => {
-    const active = link.dataset.screen === (history ? 'history' : 'upload');
+    const active = link.dataset.screen === (overview ? 'overview' : history ? 'history' : 'upload');
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
