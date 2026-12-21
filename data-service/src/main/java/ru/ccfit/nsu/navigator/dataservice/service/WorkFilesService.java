@@ -32,6 +32,7 @@ public class WorkFilesService {
     // Получение базового имени файлов работы по идентификатору
     public WorkFilesResponse getWorkFilesInfo(Long id) {
         return filesRepository.findFilesInfoById(id)
+                .map(info -> new WorkFilesResponse(info.id(), info.filename()))
                 .orElseThrow(() -> new WorkNotFoundException(id));
     }
 

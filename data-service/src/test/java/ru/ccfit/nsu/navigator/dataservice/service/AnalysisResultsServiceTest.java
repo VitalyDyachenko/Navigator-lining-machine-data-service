@@ -8,6 +8,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkEvaluationResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkEvaluationData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 
 import java.math.BigDecimal;
@@ -33,13 +34,19 @@ class AnalysisResultsServiceTest {
 	// Проверка возврата результата оценки при наличии записи
 	@Test
 	void getWorkEvaluation_shouldReturnEvaluationWhenWorkExists() {
+		WorkEvaluationData stored = new WorkEvaluationData(
+				WorkStatus.DONE,
+				null,
+				new BigDecimal("1.3300"),
+				new BigDecimal("1.8200")
+		);
 		WorkEvaluationResponse expected = new WorkEvaluationResponse(
 				WorkStatus.DONE,
 				null,
 				new BigDecimal("1.3300"),
 				new BigDecimal("1.8200")
 		);
-		when(workRepository.findEvaluationById(1L)).thenReturn(Optional.of(expected));
+		when(workRepository.findEvaluationById(1L)).thenReturn(Optional.of(stored));
 
 		WorkEvaluationResponse actual = service.getWorkEvaluation(1L);
 

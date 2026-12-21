@@ -7,14 +7,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import ru.ccfit.nsu.navigator.dataservice.dto.SortDirection;
+import org.springframework.data.domain.Sort;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesStatusTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorkSummaryResponse;
 import ru.ccfit.nsu.navigator.dataservice.dto.WorksTableResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
-import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesStatusData;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkQueryRepository;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkSummaryData;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,13 +33,13 @@ import static org.mockito.Mockito.when;
 class WorkDataServiceTest {
 
 	@Mock
-	private WorkRepository workRepository;
+	private WorkQueryRepository workQueryRepository;
 
 	private WorkDataService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new WorkDataService(workRepository);
+		service = new WorkDataService(workQueryRepository);
 	}
 
 	// Проверка расчёта границ периода свыше года, нормализации фильтров и сборки метаданных пагинации
@@ -45,7 +47,20 @@ class WorkDataServiceTest {
 	void getWorksTable_shouldAllowMultiYearPeriodAndMapPageMetadata() {
 		LocalDate from = LocalDate.of(2020, 1, 1);
 		LocalDate to = LocalDate.of(2026, 1, 1);
-		List<WorkSummaryResponse> rows = List.of(
+		List<WorkSummaryData> storedRows = List.of(
+				new WorkSummaryData(
+						1L,
+						LocalDateTime.of(2025, 5, 10, 14, 30),
+						"КВЛ-П",
+						110L,
+						"ТЯГУН - АЛАМБАЙ",
+						"1",
+						new BigDecimal("1250"),
+						new BigDecimal("1.3300"),
+						new BigDecimal("1.8200")
+				)
+		);
+		List<WorkSummaryResponse> expectedRows = List.of(
 				new WorkSummaryResponse(
 						1L,
 						LocalDateTime.of(2025, 5, 10, 14, 30),
@@ -59,17 +74,17 @@ class WorkDataServiceTest {
 				)
 		);
 		PageRequest pageable = PageRequest.of(1, 25);
-		when(workRepository.findDoneWorkSummaries(
+		when(workQueryRepository.findDoneWorkSummaries(
 				LocalDateTime.of(2020, 1, 1, 0, 0),
 				LocalDateTime.of(2026, 1, 2, 0, 0),
 				"КВЛ-П",
 				110L,
 				"ТЯГУН - АЛАМБАЙ",
 				"1",
-				SortDirection.ASC,
+				Sort.Direction.ASC,
 				null,
 				pageable
-		)).thenReturn(new PageImpl<>(rows, pageable, 55));
+		)).thenReturn(new PageImpl<>(storedRows, pageable, 55));
 
 		WorksTableResponse response = service.getWorksTable(
 				from,
@@ -84,7 +99,7 @@ class WorkDataServiceTest {
 				25
 		);
 
-		assertEquals(rows, response.works());
+		assertEquals(expectedRows, response.works());
 		assertEquals(1, response.page());
 		assertEquals(25, response.size());
 		assertEquals(55L, response.totalElements());
@@ -95,7 +110,7 @@ class WorkDataServiceTest {
 	@Test
 	void getWorksTable_whenDatesAndOptionalParamsOmitted_shouldPassNulls() {
 		PageRequest pageable = PageRequest.of(0, 50);
-		when(workRepository.findDoneWorkSummaries(
+		when(workQueryRepository.findDoneWorkSummaries(
 				null,
 				null,
 				null,
@@ -161,13 +176,22 @@ class WorkDataServiceTest {
 				InvalidFilterException.class,
 				() -> service.getWorksTable(null, null, null, null, null, null, "asc", "desc", 0, 50)
 		);
-		verifyNoInteractions(workRepository);
+		verifyNoInteractions(workQueryRepository);
 	}
 
 	// Проверка расчёта UTC-границ периода, разбора статуса без учёта регистра и сборки пагинации
 	@Test
 	void getWorkFilesStatus_shouldConvertDatesToUtcAndMapPageMetadata() {
-		List<WorkFilesStatusResponse> rows = List.of(
+		List<WorkFilesStatusData> storedRows = List.of(
+				new WorkFilesStatusData(
+						Instant.parse("2025-05-10T14:30:00Z"),
+						1L,
+						"#83000235",
+						WorkStatus.DONE,
+						null
+				)
+		);
+		List<WorkFilesStatusResponse> expectedRows = List.of(
 				new WorkFilesStatusResponse(
 						Instant.parse("2025-05-10T14:30:00Z"),
 						1L,
@@ -177,12 +201,12 @@ class WorkDataServiceTest {
 				)
 		);
 		PageRequest pageable = PageRequest.of(1, 25);
-		when(workRepository.findWorkFilesStatuses(
+		when(workQueryRepository.findWorkFilesStatuses(
 				Instant.parse("2025-01-01T00:00:00Z"),
 				Instant.parse("2026-01-01T00:00:00Z"),
 				WorkStatus.DONE,
 				pageable
-		)).thenReturn(new PageImpl<>(rows, pageable, 55));
+		)).thenReturn(new PageImpl<>(storedRows, pageable, 55));
 
 		WorkFilesStatusTableResponse response = service.getWorkFilesStatus(
 				LocalDate.of(2025, 1, 1),
@@ -192,7 +216,7 @@ class WorkDataServiceTest {
 				25
 		);
 
-		assertEquals(rows, response.works());
+		assertEquals(expectedRows, response.works());
 		assertEquals(1, response.page());
 		assertEquals(25, response.size());
 		assertEquals(55L, response.totalElements());
@@ -203,7 +227,7 @@ class WorkDataServiceTest {
 	@Test
 	void getWorkFilesStatus_whenFiltersOmitted_shouldPassNulls() {
 		PageRequest pageable = PageRequest.of(0, 50);
-		when(workRepository.findWorkFilesStatuses(null, null, null, pageable))
+		when(workQueryRepository.findWorkFilesStatuses(null, null, null, pageable))
 				.thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
 		WorkFilesStatusTableResponse response = service.getWorkFilesStatus(null, null, "  ", 0, 50);
@@ -240,6 +264,6 @@ class WorkDataServiceTest {
 				InvalidFilterException.class,
 				() -> service.getWorkFilesStatus(null, null, null, 0, 201)
 		);
-		verifyNoInteractions(workRepository);
+		verifyNoInteractions(workQueryRepository);
 	}
 }

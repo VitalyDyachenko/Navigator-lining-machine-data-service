@@ -9,7 +9,8 @@ import ru.ccfit.nsu.navigator.dataservice.dto.MachinesResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFilterException;
 import ru.ccfit.nsu.navigator.dataservice.exception.MachineNotFoundException;
-import ru.ccfit.nsu.navigator.dataservice.repository.work.MachineStatisticsData;
+import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineStatisticsData;
+import ru.ccfit.nsu.navigator.dataservice.repository.machine.MachineStatisticsRepository;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
 
 import java.math.BigDecimal;
@@ -30,14 +31,23 @@ public class MachinesDataService {
 	private static final BigDecimal MILLIMETERS_PER_KILOMETER = new BigDecimal("1000000");
 
 	private final WorkRepository workRepository;
+	private final MachineStatisticsRepository machineStatisticsRepository;
 
-	public MachinesDataService(WorkRepository workRepository) {
+	public MachinesDataService(
+			WorkRepository workRepository,
+			MachineStatisticsRepository machineStatisticsRepository
+	) {
 		this.workRepository = workRepository;
+		this.machineStatisticsRepository = machineStatisticsRepository;
 	}
 
 	// Получение списка уникальных машин, имеющих хотя бы одну работу в статусе DONE
 	public MachinesResponse getMachines() {
-		List<MachineSummaryResponse> machines = workRepository.findDistinctDoneWorkMachines(WorkStatus.DONE);
+		List<MachineSummaryResponse> machines = machineStatisticsRepository
+				.findDistinctDoneWorkMachines(WorkStatus.DONE)
+				.stream()
+				.map(machine -> new MachineSummaryResponse(machine.name(), machine.number()))
+				.toList();
 		return new MachinesResponse(machines);
 	}
 
@@ -63,7 +73,7 @@ public class MachinesDataService {
 		LocalDateTime fromInclusive = from != null ? from.atStartOfDay() : null;
 		LocalDateTime toExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
 
-		MachineStatisticsData data = workRepository.findMachineStatistics(
+		MachineStatisticsData data = machineStatisticsRepository.findMachineStatistics(
 				normalizedName,
 				number,
 				fromInclusive,

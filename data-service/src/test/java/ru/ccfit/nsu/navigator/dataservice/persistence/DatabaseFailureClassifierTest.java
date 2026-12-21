@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.exception;
+package ru.ccfit.nsu.navigator.dataservice.persistence;
 
 import org.hibernate.exception.JDBCConnectionException;
 import org.junit.jupiter.api.Test;
@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
+import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
 
 import java.net.ConnectException;
 import java.sql.SQLException;

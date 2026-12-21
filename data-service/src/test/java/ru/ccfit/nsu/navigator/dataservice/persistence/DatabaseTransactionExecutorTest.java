@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.service;
+package ru.ccfit.nsu.navigator.dataservice.persistence;
 
 import org.hibernate.exception.JDBCConnectionException;
 import org.junit.jupiter.api.BeforeEach;

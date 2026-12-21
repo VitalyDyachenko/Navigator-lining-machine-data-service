@@ -1,4 +1,4 @@
-package ru.ccfit.nsu.navigator.dataservice.config;
+package ru.ccfit.nsu.navigator.dataservice.controller;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

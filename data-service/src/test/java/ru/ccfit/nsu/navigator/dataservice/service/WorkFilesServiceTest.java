@@ -10,6 +10,7 @@ import ru.ccfit.nsu.navigator.dataservice.dto.WorkFilesResponse;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkFiles;
 import ru.ccfit.nsu.navigator.dataservice.exception.InvalidFileTypeException;
 import ru.ccfit.nsu.navigator.dataservice.exception.WorkNotFoundException;
+import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesInfoData;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkFilesRepository;
 
 import java.io.ByteArrayInputStream;
@@ -39,8 +40,9 @@ class WorkFilesServiceTest {
 	// Проверка выдачи метаданных файлов работы и выброса WorkNotFoundException при их отсутствии
 	@Test
 	void getWorkFilesInfo_shouldReturnInfoOrThrowWhenMissing() {
+		WorkFilesInfoData stored = new WorkFilesInfoData(10L, "#83000235");
 		WorkFilesResponse expected = new WorkFilesResponse(10L, "#83000235");
-		when(filesRepository.findFilesInfoById(10L)).thenReturn(Optional.of(expected));
+		when(filesRepository.findFilesInfoById(10L)).thenReturn(Optional.of(stored));
 		when(filesRepository.findFilesInfoById(999L)).thenReturn(Optional.empty());
 
 		assertEquals(expected, service.getWorkFilesInfo(10L));
