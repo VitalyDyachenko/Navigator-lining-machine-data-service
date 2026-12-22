@@ -10,13 +10,14 @@ export async function uploadWork(entries) {
   }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
-    const messages = {
-      INVALID_WORK_FILES: 'Комплект не прошёл проверку формата файлов. Проверьте, что файлы .srv, .prm и .crm не пустые, имеют одинаковые имена до расширения и содержимое соответствует их формату.',
-      PARSER_EXCEPTION: 'Некорректное содержимое файлов. Сервер не смог разобрать данные комплекта. Проверьте файлы и повторите загрузку.',
-    };
-    // Для известных ошибок показываем одно понятное сообщение вместо смеси
-    // пользовательского текста и технической диагностики парсера.
-    const message = messages[result?.code] || result?.message || `Сервер отклонил загрузку (HTTP ${response.status}).`;
+    const serverMessage = typeof result?.message === 'string' && result.message.trim()
+      ? result.message
+      : '';
+    const explanation = result?.code === 'PARSER_EXCEPTION'
+      ? 'Некорректное содержимое файлов. Сервер не смог разобрать данные комплекта. Проверьте файлы и повторите загрузку.'
+      : '';
+    const message = [explanation, serverMessage].filter(Boolean).join(' ')
+      || `Сервер отклонил загрузку (HTTP ${response.status}).`;
     if (result?.traceId) console.error('Ошибка загрузки комплекта', { code: result.code, traceId: result.traceId });
     throw new Error(message);
   }
