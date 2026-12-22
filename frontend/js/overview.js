@@ -1,7 +1,9 @@
 import { fetchOverview, getPeriod } from './overview-data.js';
 import { overviewView } from '../ui/overview-view.js';
+import { connectPeriodSelect } from '../ui/period-select.js';
 
 export function connectOverview() {
+  connectPeriodSelect(document.querySelector('#overview-period'));
   let controller;
   let timer;
   const visible = () => location.hash.split('?')[0] === '#overview' && !document.hidden;

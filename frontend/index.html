@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Навигатор</title>
-  <link rel="stylesheet" href="ui/styles.css">
+  <link rel="stylesheet" href="ui/styles.css?v=20261222-analyst-outlines">
   <script type="module" src="js/upload.js"></script>
 </head>
 <body>
@@ -16,9 +16,8 @@
     </nav>
     <nav id="analyst-navigation" hidden>
       <a class="nav-item active" href="#overview" data-screen="overview"><img src="ui/overview-icon.svg" alt="" width="30" height="31"><span>Обзор</span></a>
-      <button class="nav-item" type="button" disabled title="Раздел появится позже"><img src="ui/history-icon.svg" alt="" width="28" height="34"><span>Работы</span></button>
-      <button class="nav-item" type="button" disabled title="Раздел появится позже"><img src="ui/machine-icon.svg" alt="" width="30" height="31"><span>Машины</span></button>
-      <button class="nav-item" type="button" disabled title="Раздел появится позже"><img src="ui/track-icon.svg" alt="" width="30" height="31"><span>Участки</span></button>
+      <a class="nav-item" href="#works" data-screen="works"><img src="ui/history-icon.svg" alt="" width="28" height="34"><span>Работы</span></a>
+      <a class="nav-item" href="#machine" data-screen="machine"><img src="ui/machine-icon.svg" alt="" width="30" height="31"><span>Машины</span></a>
     </nav>
   </aside>
   <main>
@@ -29,7 +28,15 @@
     <section id="overview-screen" aria-label="Обзор аналитика" hidden>
       <div class="overview-toolbar">
         <p id="overview-range"></p>
-        <div class="overview-controls"><button id="overview-refresh" class="quiet-button" type="button">Обновить</button><label class="visually-hidden" for="overview-period">Период обзора</label><select id="overview-period"><option value="30">Последние 30 дней</option><option value="quarter">Квартал</option><option value="year">Год</option></select></div>
+        <div class="overview-controls">
+          <button id="overview-refresh" class="quiet-button" type="button">Обновить</button>
+          <div class="period-select">
+            <label class="visually-hidden" for="overview-period">Период обзора</label>
+            <select id="overview-period"><option value="30">Последние 30 дней</option><option value="quarter">Квартал</option><option value="year">Год</option></select>
+            <button id="overview-period-trigger" class="period-select-trigger" type="button" role="combobox" aria-label="Период обзора" aria-haspopup="listbox" aria-expanded="false" aria-controls="overview-period-options" hidden><span class="period-select-label">Последние 30 дней</span><span class="period-select-arrow" aria-hidden="true"></span></button>
+            <div id="overview-period-options" class="period-select-options" role="listbox" aria-label="Период обзора" hidden></div>
+          </div>
+        </div>
       </div>
       <div class="panel-shell overview-kpis" aria-label="Показатели за период">
         <div class="kpis-inner">
@@ -52,6 +59,51 @@
       </div>
       <p class="overview-footnote">Работы, километры и RMS — по дате выправки. Статусы и комплекты — по дате загрузки (UTC).</p>
       <p id="overview-comparison" class="overview-footnote"></p>
+    </section>
+    <section id="works-screen" aria-label="Работы аналитика" hidden>
+      <nav class="works-tabs" aria-label="Вид работ"><a href="#works" id="works-completed-tab">Выполненные работы</a><a href="#works?view=uploads" id="works-uploads-tab">Загруженные комплекты</a></nav>
+      <div class="panel-shell"><form id="works-filters" class="works-panel works-filters">
+        <label><span id="works-from-label">С даты выправки</span><input type="date" id="works-from"></label>
+        <label><span id="works-to-label">По дату выправки</span><input type="date" id="works-to"></label>
+        <label data-completed-filter>Машина<select id="works-machine"><option value="">Все машины</option></select></label>
+        <label data-completed-filter>Участок<select id="works-track"><option value="">Все участки</option></select></label>
+        <label data-completed-filter>Сортировка<select id="works-sort"><option value="">По дате: сначала новые</option><option value="alignmentRmsMm:asc">Рихтовка RMS: по возрастанию</option><option value="alignmentRmsMm:desc">Рихтовка RMS: по убыванию</option><option value="levelRmsMm:asc">Уровень RMS: по возрастанию</option><option value="levelRmsMm:desc">Уровень RMS: по убыванию</option></select></label>
+        <label id="works-status-filter" hidden>Состояние<select id="works-status"><option value="">Все</option><option value="ANALYZING">Обрабатывается</option><option value="DONE">Готово</option><option value="ERROR">Ошибка обработки</option></select></label>
+        <div class="works-filter-actions"><button class="action-button" type="submit">Применить</button><button class="action-button secondary" id="works-reset" type="button">Сбросить</button></div>
+      </form></div>
+      <p id="works-options-message" class="overview-message" role="status"></p>
+      <div class="works-toolbar"><p id="works-note" class="overview-footnote"></p><button id="works-refresh" class="quiet-button" type="button">Обновить</button></div>
+      <div class="panel-shell"><div class="works-panel"><div class="table-scroll"><table class="works-table"><thead id="works-head"></thead><tbody id="works-body"></tbody></table></div><p id="works-empty" hidden>По выбранным условиям работ нет. Измените фильтры или сбросьте их.</p></div></div>
+      <div class="history-pagination"><button type="button" id="works-prev" disabled>Назад</button><span id="works-page"></span><button type="button" id="works-next" disabled>Далее</button></div>
+      <p id="works-message" class="overview-message" role="status" aria-live="polite"></p>
+    </section>
+    <section id="machine-screen" aria-label="Статистика машины" hidden>
+      <div class="panel-shell"><form id="machine-filters" class="works-panel works-filters">
+        <label>Машина<select id="machine-select" required><option value="">Выберите машину</option></select></label>
+        <label>Период<select id="machine-period"><option value="all">Весь период</option><option value="month">Текущий месяц</option><option value="quarter">Текущий квартал</option><option value="year">Текущий год</option><option value="custom">Свой период</option></select></label>
+        <label id="machine-from-field" hidden>С даты выправки<input type="date" id="machine-from"></label><label id="machine-to-field" hidden>По дату выправки<input type="date" id="machine-to"></label>
+        <div class="works-filter-actions"><button class="action-button" id="machine-apply" type="submit">Применить</button><button class="action-button secondary" id="machine-refresh" type="button">Обновить</button></div>
+      </form></div>
+      <p id="machine-message" class="overview-message" role="status" aria-live="polite"></p>
+      <div id="machine-content" hidden>
+        <h2 id="machine-name" class="machine-title"></h2><p id="machine-range" class="overview-footnote"></p>
+        <div id="machine-kpis" class="machine-kpis" hidden><div><strong id="machine-hours"></strong><span>Наработка, ч</span></div><div><strong id="machine-kilometers"></strong><span>Выправлено, км</span></div><div><strong id="machine-count"></strong><span>Выполнено работ</span></div><div><strong id="machine-alignment"></strong><span>Средняя рихтовка RMS, мм</span></div><div><strong id="machine-level"></strong><span>Средний уровень RMS, мм</span></div></div>
+        <div id="machine-weekly-panel" class="panel-shell" hidden><section class="works-panel"><h2>Выправлено пути по неделям</h2><p class="overview-footnote">Объём работ в километрах. Недели начинаются с понедельника; учитывается выбранный период по дате выправки.</p><ol id="machine-weekly" class="machine-weekly"></ol></section></div>
+        <div class="panel-shell"><section class="works-panel"><div class="machine-section-head"><h2>Работы машины</h2><a id="machine-all-works" href="#works">Все работы →</a></div><p id="machine-works-message" class="overview-message" role="status"></p><div class="table-scroll"><table class="works-table"><thead><tr><th>Дата выправки</th><th>Участок и путь</th><th>Скорость, м/ч</th><th>Рихтовка RMS, мм</th><th>Уровень RMS, мм</th></tr></thead><tbody id="machine-works-body"></tbody></table></div><p id="machine-works-empty" hidden>За выбранный период выполненных работ нет.</p><div class="history-pagination"><button id="machine-prev" type="button" disabled>Назад</button><span id="machine-page"></span><button id="machine-next" type="button" disabled>Далее</button></div></section></div>
+      </div>
+    </section>
+    <section id="work-screen" aria-label="Карточка работы" hidden>
+      <div class="work-toolbar"><a id="work-back" href="#works">← К списку работ</a><button id="work-refresh" class="quiet-button" type="button">Обновить</button></div>
+      <p id="work-message" class="overview-message" role="status" aria-live="polite"></p>
+      <div id="work-content" hidden>
+        <div class="panel-shell"><section class="works-panel">
+          <div class="work-heading"><div><p id="work-number" class="overview-footnote"></p><h2 id="work-filename">Комплект работы</h2></div><span id="work-status" class="badge"></span></div>
+          <p id="work-status-description"></p>
+          <dl id="work-metadata" class="work-metadata"><div><dt>Дата выправки</dt><dd id="work-date"></dd></div><div><dt>Машина</dt><dd id="work-machine"></dd></div><div><dt>Участок и путь</dt><dd id="work-track"></dd></div><div><dt>Дата загрузки</dt><dd id="work-upload-time"></dd></div><div><dt>Скорость выправки, м/ч</dt><dd id="work-speed"></dd></div></dl>
+        </section></div>
+        <div id="work-rms-panel" class="panel-shell" hidden><section class="works-panel"><h2>Оценка работы</h2><div class="work-rms"><div><span>Рихтовка · RMS</span><strong id="work-alignment"></strong></div><div><span>Уровень · RMS</span><strong id="work-level"></strong></div></div><p class="overview-footnote">RMS — среднеквадратичное отклонение в миллиметрах. Меньшее значение означает меньшее отклонение.</p></section></div>
+        <div id="work-files-panel" class="panel-shell" hidden><section class="works-panel"><h2>Файлы комплекта</h2><p id="work-files-description"></p><div class="work-downloads"><button class="quiet-button" data-work-download="archive" type="button">Скачать пакет ZIP</button><button class="quiet-button" data-work-download="srv" type="button">Съёмка · .srv</button><button class="quiet-button" data-work-download="prm" type="button">Проект · .prm</button><button class="quiet-button" data-work-download="crm" type="button">Выправка · .crm</button></div><p id="work-download-message" class="overview-message" role="status" aria-live="polite"></p></section></div>
+      </div>
     </section>
     <section id="upload-screen" aria-label="Загрузка комплекта">
       <div class="panel-shell">

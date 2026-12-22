@@ -127,21 +127,34 @@ function navigate() {
   const route = location.hash.split('?')[0];
   const history = route === '#history';
   const overview = route === '#overview';
+  const works = route === '#works';
+  const work = route === '#work';
+  const machine = route === '#machine';
+  const analyst = overview || works || work || machine;
   $('#history-screen').hidden = !history;
   $('#overview-screen').hidden = !overview;
-  $('#upload-screen').hidden = history || overview;
-  $('#analyst-navigation').hidden = !overview;
-  $('#upload-navigation').hidden = overview;
-  $('.brand').href = overview ? '#overview' : '#upload';
-  $('.brand').setAttribute('aria-label', overview ? 'Навигатор — обзор' : 'Навигатор — загрузка');
-  document.body.dataset.role = overview ? 'analyst' : 'upload';
+  $('#works-screen').hidden = !works;
+  $('#work-screen').hidden = !work;
+  $('#machine-screen').hidden = !machine;
+  $('#upload-screen').hidden = history || analyst;
+  $('#analyst-navigation').hidden = !analyst;
+  $('#upload-navigation').hidden = analyst;
+  $('.brand').href = analyst ? '#overview' : '#upload';
+  $('.brand').setAttribute('aria-label', analyst ? 'Навигатор — обзор' : 'Навигатор — загрузка');
+  document.body.dataset.role = analyst ? 'analyst' : 'upload';
   document.querySelectorAll('[data-mode]').forEach(link => {
-    if (link.dataset.mode === (overview ? 'analyst' : 'upload')) link.setAttribute('aria-current', 'page');
+    if (link.dataset.mode === (analyst ? 'analyst' : 'upload')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  $('#page-title').textContent = overview ? 'Обзор' : history ? 'Просмотр загруженных работ' : 'Загрузка данных с машины';
+  $('#page-title').textContent = machine ? 'Машины' : work ? 'Карточка работы' : works ? 'Работы' : overview ? 'Обзор' : history ? 'Просмотр загруженных работ' : 'Загрузка данных с машины';
   document.title = `${$('#page-title').textContent} — Навигатор`;
-  if (overview) {
+  if (machine) {
+    $('#page-description').textContent = 'Наработка, объём выправки и результаты работ машины за выбранный период';
+  } else if (work) {
+    $('#page-description').textContent = 'Сведения о выправке, результаты анализа и исходные файлы';
+  } else if (works) {
+    $('#page-description').textContent = 'Выполненные работы, результаты анализа и состояния обработки загруженных комплектов';
+  } else if (overview) {
     $('#page-description').textContent = 'Выполненные работы, обработка комплектов и последние загрузки';
   } else if (history) {
     $('#page-description').textContent = 'На этой странице вы можете увидеть информацию о ранее загруженных работах. Более подробная информация о работах доступна только из роли Аналитика.';
@@ -149,7 +162,7 @@ function navigate() {
     $('#page-description').innerHTML = initialDescription;
   }
   document.querySelectorAll('[data-screen]').forEach(link => {
-    const active = link.dataset.screen === (overview ? 'overview' : history ? 'history' : 'upload');
+    const active = link.dataset.screen === (machine ? 'machine' : works || work ? 'works' : overview ? 'overview' : history ? 'history' : 'upload');
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });

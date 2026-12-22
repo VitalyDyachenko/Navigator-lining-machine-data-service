@@ -5,7 +5,7 @@ const set = (id, value) => { $(`#overview-${id}`).textContent = value; };
 const statuses = { DONE: ['ready', 'Готово'], ANALYZING: ['pending', 'Обрабатывается'], ERROR: ['error', 'Ошибка'] };
 
 function historyLink(period, status = '') {
-  return `#history?${new URLSearchParams({ ...period, status })}`;
+  return `#works?${new URLSearchParams({ view: 'uploads', ...period, status })}`;
 }
 
 function difference(id, current, previous, percent = false) {
