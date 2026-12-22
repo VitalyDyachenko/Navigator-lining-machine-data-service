@@ -23,15 +23,8 @@ public class MachinePersistenceService {
 		this.machineParamsRepository = machineParamsRepository;
 	}
 
-	// Сохранение новой машины или валидация существующей по паре имени и номера
+	// Сохранение новой машины или проверка атрибутов существующей по паре имени и номера
 	public Machine getOrCreateMachine(MachineData source) {
-		if (source.name() == null || source.name().isBlank()) {
-			throw new ParserException("Machine name must not be blank");
-		}
-		if (source.machineType() < 0 || source.machineType() > 3) {
-			throw new ParserException("Unsupported machine type: " + source.machineType());
-		}
-
 		short typeId = (short) source.machineType();
 
 		machineRepository.insertIfMissing(

@@ -16,7 +16,7 @@ import ru.ccfit.nsu.navigator.dataservice.entity.work.Work;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.WorkStatus;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
-import ru.ccfit.nsu.navigator.dataservice.service.DatabaseTransactionExecutor;
+import ru.ccfit.nsu.navigator.dataservice.persistence.DatabaseTransactionExecutor;
 
 import static org.mockito.Mockito.doThrow;
 import java.math.BigDecimal;
@@ -95,7 +95,7 @@ class WorkAnalysisDlqListenerTest {
 	@Test
 	void handleDeadLetter_whenWorkAlreadyDone_shouldNotOverwriteAndShouldAck() throws Exception {
 		Work work = Work.createPending();
-		work.completeAnalysis(new BigDecimal("9.00"));
+		work.completeAnalysis(new BigDecimal("9.00"), null);
 		when(workRepository.findById(42L)).thenReturn(Optional.of(work));
 		Message amqpMessage = messageWithXDeath("expired");
 

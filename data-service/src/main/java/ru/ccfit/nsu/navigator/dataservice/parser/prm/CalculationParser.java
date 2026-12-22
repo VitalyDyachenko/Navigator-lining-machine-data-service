@@ -1,5 +1,6 @@
 package ru.ccfit.nsu.navigator.dataservice.parser.prm;
 
+import org.springframework.stereotype.Component;
 import ru.ccfit.nsu.navigator.dataservice.exception.parsing.PrmParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.BinaryReader;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.GeoCoordinateParser;
@@ -12,6 +13,8 @@ import ru.ccfit.nsu.navigator.dataservice.parser.prm.model.PrmOtvod;
 import java.util.List;
 import java.util.Map;
 
+// Разбор двоичного файла проекта PRM
+@Component
 public class CalculationParser {
 
 	// Полный разбор двоичного файла проекта

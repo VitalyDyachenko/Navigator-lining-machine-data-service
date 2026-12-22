@@ -15,7 +15,7 @@ import ru.ccfit.nsu.navigator.common.messaging.WorkRabbitTopology;
 import ru.ccfit.nsu.navigator.dataservice.entity.work.Work;
 import ru.ccfit.nsu.navigator.dataservice.exception.ServiceUnavailableException;
 import ru.ccfit.nsu.navigator.dataservice.repository.work.WorkRepository;
-import ru.ccfit.nsu.navigator.dataservice.service.DatabaseTransactionExecutor;
+import ru.ccfit.nsu.navigator.dataservice.persistence.DatabaseTransactionExecutor;
 
 import java.io.IOException;
 import java.util.List;

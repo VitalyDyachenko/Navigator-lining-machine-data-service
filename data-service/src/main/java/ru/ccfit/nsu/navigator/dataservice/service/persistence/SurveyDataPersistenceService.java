@@ -4,7 +4,6 @@ import org.springframework.stereotype.Service;
 import ru.ccfit.nsu.navigator.dataservice.entity.survey.SurveyChannel;
 import ru.ccfit.nsu.navigator.dataservice.entity.survey.SurveyMarker;
 import ru.ccfit.nsu.navigator.dataservice.entity.survey.SurveyRfid;
-import ru.ccfit.nsu.navigator.dataservice.exception.parsing.SrvParsingException;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.ChannelInfo;
 import ru.ccfit.nsu.navigator.dataservice.parser.common.model.marker.MarkerData;
 import ru.ccfit.nsu.navigator.dataservice.parser.srv.model.SrvHeader;
@@ -25,9 +24,11 @@ public class SurveyDataPersistenceService {
     private final SurveyMarkerRepository markerRepository;
     private final SurveyRfidRepository rfidRepository;
 
-    public SurveyDataPersistenceService(SurveyChannelRepository channelRepository,
-                                        SurveyMarkerRepository markerRepository,
-                                        SurveyRfidRepository rfidRepository) {
+    public SurveyDataPersistenceService(
+            SurveyChannelRepository channelRepository,
+            SurveyMarkerRepository markerRepository,
+            SurveyRfidRepository rfidRepository
+    ) {
         this.channelRepository = channelRepository;
         this.markerRepository = markerRepository;
         this.rfidRepository = rfidRepository;
@@ -45,11 +46,6 @@ public class SurveyDataPersistenceService {
 
         for (Map.Entry<Integer, byte[]> entry : source.entrySet()) {
             int index = entry.getKey();
-
-            if (index < 0 || index >= info.length || index > 15) {
-                throw new SrvParsingException("Invalid channel index: " + index);
-            }
-
             ChannelInfo metadata = info[index];
 
             channels.add(new SurveyChannel(

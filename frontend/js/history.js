@@ -1,4 +1,5 @@
 import { fetchWorkHistory } from './api.js';
+import { fetchWorkDownload, downloadFilename } from './work-data.js';
 
 // История поступает с сервера; локальные попытки не являются работами в БД.
 export function connectHistory(view) {
@@ -6,7 +7,25 @@ export function connectHistory(view) {
   let filters = {};
   let controller;
   let timer;
-  const visible = () => location.hash === '#history' && !document.hidden;
+  const downloads = new Set();
+  view.onHistoryDownload(async id => {
+    if (downloads.has(id)) return;
+    downloads.add(id);
+    view.setHistoryDownload(id, true, 'Готовим ZIP…');
+    try {
+      const blob = await fetchWorkDownload(id, 'archive');
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = downloadFilename(id, '', 'archive');
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      view.setHistoryDownload(id, false, 'ZIP передан браузеру для сохранения.');
+    } catch (error) {
+      view.setHistoryDownload(id, false, error.message, true);
+    } finally { downloads.delete(id); }
+  });
+  const visible = () => location.hash.split('?')[0] === '#history' && !document.hidden;
   async function load() {
     clearTimeout(timer);
     controller?.abort();
@@ -31,11 +50,22 @@ export function connectHistory(view) {
     if (visible()) load();
     else controller?.abort();
   }
+  function applyRoute() {
+    if (location.hash.split('?')[0] === '#history') {
+      const params = new URLSearchParams(location.hash.split('?')[1] || '');
+      if (params.size) {
+        filters = Object.fromEntries(['from', 'to', 'status'].map(key => [key, params.get(key) || '']));
+        page = 0;
+        view.setHistoryFilters(filters);
+      }
+    }
+    activate();
+  }
   view.onHistoryFilters(values => { filters = values; page = 0; load(); });
   view.onHistoryPage(direction => { page = Math.max(0, page + direction); load(); });
   view.onHistoryRefresh(load);
-  window.addEventListener('hashchange', activate);
+  window.addEventListener('hashchange', applyRoute);
   document.addEventListener('visibilitychange', activate);
-  activate();
+  applyRoute();
   return { refresh: () => { page = 0; if (visible()) load(); } };
 }

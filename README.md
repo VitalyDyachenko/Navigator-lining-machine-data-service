@@ -101,6 +101,7 @@ http://localhost:8080/docs/index.html (требуется запущенный d
 > Офлайн-версия сохраняется в файл ./data-service/target/generated-docs/index.html (можно открыть напрямую в браузере без запуска сервера).
 
 ## Сервисные эндпоинты и веб-интерфейсы
+- Фронтенд: http://localhost:8080/index.html
 - Healthcheck data-service: http://localhost:8080/actuator/health
 - Healthcheck analyst-service: http://localhost:8081/actuator/health
 - RabbitMQ Management UI: http://localhost:15672 (логин/пароль по умолчанию: navigator / navigator)

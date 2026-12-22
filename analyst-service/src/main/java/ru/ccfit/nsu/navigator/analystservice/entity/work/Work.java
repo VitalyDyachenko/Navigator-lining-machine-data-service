@@ -16,8 +16,6 @@ import java.time.Instant;
 @Table(name = "works")
 public class Work {
 
-	private static final BigDecimal MAX_MARK = new BigDecimal("10.00");
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -28,8 +26,11 @@ public class Work {
 	@Column(name = "status", nullable = false, length = 16)
 	private WorkStatus status;
 
-	@Column(name = "mark", precision = 4, scale = 2)
-	private BigDecimal mark;
+	@Column(name = "alignment_rms_mm", precision = 12, scale = 4)
+	private BigDecimal alignmentRmsMm;
+
+	@Column(name = "level_rms_mm", precision = 12, scale = 4)
+	private BigDecimal levelRmsMm;
 
 	@Column(name = "status_description", columnDefinition = "text")
 	private String statusDescription;
@@ -45,37 +46,76 @@ public class Work {
 		return work;
 	}
 
-	// Проверка нахождения работы в ожидании результата анализа
 	public boolean isPendingAnalysis() {
 		return status == WorkStatus.ANALYZING;
 	}
 
-	// Перевод работы в завершённое состояние с фиксацией оценки
-	public void completeAnalysis(BigDecimal mark) {
+	// Завершение анализа с сохранением двух оценок
+	public void completeAnalysis(
+			BigDecimal alignmentRmsMm,
+			BigDecimal levelRmsMm
+	) {
 		if (!isPendingAnalysis()) {
-			throw new IllegalStateException("Work must be in analyzing status to complete");
+			throw new IllegalStateException(
+					"Work must be in analyzing status to complete"
+			);
 		}
-		if (mark == null) {
-			throw new IllegalArgumentException("Mark must not be null when status is done");
+
+		if (alignmentRmsMm == null && levelRmsMm == null) {
+			throw new IllegalArgumentException(
+					"At least one RMS result must be present"
+			);
 		}
-		if (mark.compareTo(BigDecimal.ZERO) < 0 || mark.compareTo(MAX_MARK) > 0) {
-			throw new IllegalArgumentException("Mark must be between 0.00 and 10.00");
-		}
+
+		this.alignmentRmsMm = normalizeRms(alignmentRmsMm);
+		this.levelRmsMm = normalizeRms(levelRmsMm);
+
 		this.status = WorkStatus.DONE;
-		this.mark = mark.setScale(2, RoundingMode.HALF_UP);
 		this.statusDescription = null;
 	}
 
-	// Перевод работы в ошибочное состояние с описанием причины
+	// Проверка и округление RMS
+	private static BigDecimal normalizeRms(BigDecimal rms) {
+		if (rms == null) {
+			return null;
+		}
+
+		if (rms.signum() < 0) {
+			throw new IllegalArgumentException(
+					"RMS must not be negative"
+			);
+		}
+
+		BigDecimal normalized = rms.setScale(
+				4, RoundingMode.HALF_UP
+		);
+
+		if (normalized.precision() > 12) {
+			throw new IllegalArgumentException(
+					"RMS exceeds database precision"
+			);
+		}
+
+		return normalized;
+	}
+
+	// Перевод работы в ошибочное состояние
 	public void failAnalysis(String statusDescription) {
 		if (!isPendingAnalysis()) {
-			throw new IllegalStateException("Work must be in analyzing status to fail");
+			throw new IllegalStateException(
+					"Work must be in analyzing status to fail"
+			);
 		}
+
 		if (statusDescription == null || statusDescription.isBlank()) {
-			throw new IllegalArgumentException("Status description must not be blank when status is error");
+			throw new IllegalArgumentException(
+					"Status description must not be blank when status is error"
+			);
 		}
+
 		this.status = WorkStatus.ERROR;
-		this.mark = null;
+		this.alignmentRmsMm = null;
+		this.levelRmsMm = null;
 		this.statusDescription = statusDescription;
 	}
 
@@ -91,8 +131,12 @@ public class Work {
 		return status;
 	}
 
-	public BigDecimal getMark() {
-		return mark;
+	public BigDecimal getAlignmentRmsMm() {
+		return alignmentRmsMm;
+	}
+
+	public BigDecimal getLevelRmsMm() {
+		return levelRmsMm;
 	}
 
 	public String getStatusDescription() {

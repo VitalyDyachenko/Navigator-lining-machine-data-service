@@ -44,10 +44,10 @@
 | `64922353-2c99-4c3e-92f3-ca22e49ae11b`
 |===
 
-== Работа с файлами работ
+== Работы
 
 :op-title: Загрузить файлы работы
-:op-id: work-files/upload
+:op-id: works/upload
 :op-note: Требования к входным файлам: + \
 'surveyFile' — файл съёмки с расширением '.srv' (сигнатура 'NavSRV') + \
 'calculationFile' — файл проекта с расширением '.prm' (сигнатура 'NavPRM') + \
@@ -58,21 +58,65 @@
 include::templates/endpoint.adoc[]
 ==== Ошибки
 :err-title: Пустой файл в запросе
-:err-id: work-files/upload-empty-file
+:err-id: works/upload-empty-file
 include::templates/error.adoc[]
 :err-title: Неверный формат или расширение файла
-:err-id: work-files/upload-invalid-format
+:err-id: works/upload-invalid-format
 include::templates/error.adoc[]
 :err-title: Несовпадающие имена файлов работы
-:err-id: work-files/upload-mismatched-filenames
+:err-id: works/upload-mismatched-filenames
 include::templates/error.adoc[]
 :err-title: Ошибка парсинга
-:err-id: work-files/upload-parser-error
+:err-id: works/upload-parser-error
 include::templates/error.adoc[]
 :err-title: Внешний сервис недоступен (PostgreSQL или RabbitMQ)
-:err-id: work-files/upload-service-unavailable
+:err-id: works/upload-service-unavailable
 include::templates/error.adoc[]
 
+
+:op-title: Получить таблицу работ со статусом DONE
+:op-id: works/get-works
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: works/get-works-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: works/get-works-invalid-date
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: works/get-works-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить таблицу статусов работ
+:op-id: works/get-statuses
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Некорректные параметры фильтрации или пагинации
+:err-id: works/get-statuses-invalid-filter
+include::templates/error.adoc[]
+:err-title: Неверный формат даты или числа в параметрах запроса
+:err-id: works/get-statuses-invalid-param
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: works/get-statuses-service-unavailable
+include::templates/error.adoc[]
+
+
+:op-title: Получить оценку работы
+:op-id: works/get-evaluation
+include::templates/endpoint.adoc[]
+==== Ошибки
+:err-title: Работа не найдена
+:err-id: works/get-evaluation-not-found
+include::templates/error.adoc[]
+:err-title: База данных недоступна
+:err-id: works/get-evaluation-service-unavailable
+include::templates/error.adoc[]
+
+
+== Файлы работ
 
 :op-title: Получить информацию о файлах работы
 :op-id: work-files/get-info
@@ -84,6 +128,7 @@ include::templates/error.adoc[]
 :err-title: База данных недоступна
 :err-id: work-files/get-info-service-unavailable
 include::templates/error.adoc[]
+
 
 :op-title: Скачать 1 файл работы
 :op-id: work-files/download-file
@@ -99,6 +144,7 @@ include::templates/error.adoc[]
 :err-id: work-files/download-file-service-unavailable
 include::templates/error.adoc[]
 
+
 :op-title: Скачать все файлы работы (ZIP)
 :op-id: work-files/download-archive
 include::templates/endpoint.adoc[]
@@ -110,86 +156,42 @@ include::templates/error.adoc[]
 :err-id: work-files/download-archive-service-unavailable
 include::templates/error.adoc[]
 
-:op-title: Получить таблицу статусов файлов работ
-:op-id: work-files/get-status
-include::templates/endpoint.adoc[]
-==== Ошибки
-:err-title: Некорректные параметры фильтрации или пагинации
-:err-id: work-files/get-status-invalid-filter
-include::templates/error.adoc[]
-:err-title: Неверный формат даты или числа в параметрах запроса
-:err-id: work-files/get-status-invalid-param
-include::templates/error.adoc[]
-:err-title: База данных недоступна
-:err-id: work-files/get-status-service-unavailable
-include::templates/error.adoc[]
 
-== Результаты анализа работ
-
-:op-title: Получить оценку работы
-:op-id: analysis-results/get-evaluation
-include::templates/endpoint.adoc[]
-
-==== Ошибки
-:err-title: Работа не найдена
-:err-id: analysis-results/get-evaluation-not-found
-include::templates/error.adoc[]
-:err-title: База данных недоступна
-:err-id: analysis-results/get-evaluation-service-unavailable
-include::templates/error.adoc[]
-
-== Данные работ
-
-:op-title: Получить таблицу работ со статусом DONE
-:op-id: data/get-works
-include::templates/endpoint.adoc[]
-
-==== Ошибки
-:err-title: Некорректные параметры фильтрации или пагинации
-:err-id: data/get-works-invalid-filter
-include::templates/error.adoc[]
-:err-title: Неверный формат даты или числа в параметрах запроса
-:err-id: data/get-works-invalid-date
-include::templates/error.adoc[]
-:err-title: База данных недоступна
-:err-id: data/get-works-service-unavailable
-include::templates/error.adoc[]
-
+== Машины
 
 :op-title: Получить список машин
-:op-id: data/get-machines
+:op-id: machines/get-machines
 include::templates/endpoint.adoc[]
-
 ==== Ошибки
 :err-title: База данных недоступна
-:err-id: data/get-machines-service-unavailable
+:err-id: machines/get-machines-service-unavailable
 include::templates/error.adoc[]
 
 
 :op-title: Получить статистику по машине
-:op-id: data/get-machine-statistics
+:op-id: machines/get-machine-statistics
 include::templates/endpoint.adoc[]
-
 ==== Ошибки
 :err-title: Некорректные параметры фильтрации или идентификации машины
-:err-id: data/get-machine-statistics-invalid-filter
+:err-id: machines/get-machine-statistics-invalid-filter
 include::templates/error.adoc[]
 :err-title: Неверный формат или отсутствие обязательного параметра запроса
-:err-id: data/get-machine-statistics-invalid-param
+:err-id: machines/get-machine-statistics-invalid-param
 include::templates/error.adoc[]
 :err-title: Машина не найдена
-:err-id: data/get-machine-statistics-not-found
+:err-id: machines/get-machine-statistics-not-found
 include::templates/error.adoc[]
 :err-title: База данных недоступна
-:err-id: data/get-machine-statistics-service-unavailable
+:err-id: machines/get-machine-statistics-service-unavailable
 include::templates/error.adoc[]
 
+
+== Перегоны и пути
 
 :op-title: Получить список перегонов и путей
-:op-id: data/get-tracks
+:op-id: tracks/get-tracks
 include::templates/endpoint.adoc[]
-
 ==== Ошибки
 :err-title: База данных недоступна
-:err-id: data/get-tracks-service-unavailable
+:err-id: tracks/get-tracks-service-unavailable
 include::templates/error.adoc[]
