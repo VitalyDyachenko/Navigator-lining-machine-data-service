@@ -11,12 +11,14 @@ export async function uploadWork(entries) {
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     const messages = {
-      INVALID_WORK_FILES: 'Проверьте расширения, имена и содержимое файлов.',
-      PARSER_EXCEPTION: 'Не удалось прочитать файлы. Нужен настоящий комплект данных «Навигатора».',
+      INVALID_WORK_FILES: 'Комплект не прошёл проверку формата файлов. Проверьте, что файлы .srv, .prm и .crm не пустые, имеют одинаковые имена до расширения и содержимое соответствует их формату.',
+      PARSER_EXCEPTION: 'Некорректное содержимое файлов. Сервер не смог разобрать данные комплекта. Проверьте файлы и повторите загрузку.',
     };
-    const detail = result?.message ? ` ${result.message}` : '';
-    const trace = result?.traceId ? ` Код запроса: ${result.traceId}.` : '';
-    throw new Error((messages[result?.code] || `Сервер отклонил загрузку (HTTP ${response.status}).`) + detail + trace);
+    // Для известных ошибок показываем одно понятное сообщение вместо смеси
+    // пользовательского текста и технической диагностики парсера.
+    const message = messages[result?.code] || result?.message || `Сервер отклонил загрузку (HTTP ${response.status}).`;
+    if (result?.traceId) console.error('Ошибка загрузки комплекта', { code: result.code, traceId: result.traceId });
+    throw new Error(message);
   }
   if (!Number.isSafeInteger(result?.id) || result.id <= 0) {
     throw new Error('Сервер ответил без номера работы. Проверьте сохранение комплекта перед повторной загрузкой.');

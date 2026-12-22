@@ -8,6 +8,17 @@ const description = $('#upload-description');
 const feedback = $('#upload-feedback');
 const initialDescription = $('#page-description').innerHTML;
 let busy = false;
+const historyDownloads = new Map();
+function updateHistoryDownload(id) {
+  const button = document.querySelector(`[data-history-download="${id}"]`);
+  if (!button) return;
+  const state = historyDownloads.get(id);
+  button.disabled = !!state?.busy;
+  button.textContent = state?.busy ? 'Скачивание…' : 'Скачать файлы';
+  const message = button.nextElementSibling;
+  message.textContent = state?.message || '';
+  message.classList.toggle('has-error', !!state?.error);
+}
 const states = {
   idle: ['Перетащите сюда папку с машины', 'Не нужно выбирать файлы по отдельности, форма принимает папку', 'Выбрать папку'],
   uploading: ['Папка выбрана, дождитесь загрузки', '', 'Загрузка…'],
@@ -16,6 +27,16 @@ const states = {
 };
 
 export const view = {
+  onHistoryDownload(handler) {
+    $('#history-body').addEventListener('click', event => {
+      const button = event.target.closest('[data-history-download]');
+      if (button && !button.disabled) handler(Number(button.dataset.historyDownload));
+    });
+  },
+  setHistoryDownload(id, busy, message, error = false) {
+    historyDownloads.set(id, { busy, message, error });
+    updateHistoryDownload(id);
+  },
   setHistoryFilters({ from = '', to = '', status = '' }) {
     $('#history-from').value = from;
     $('#history-to').value = to;
@@ -109,7 +130,16 @@ export const view = {
       if (detail) {
         const small = document.createElement('span'); small.className = 'row-detail'; small.textContent = detail; state.append(small);
       }
+      const actions = cell('');
+      const download = document.createElement('button');
+      download.type = 'button'; download.className = 'quiet-button history-download';
+      download.dataset.historyDownload = work.id;
+      download.setAttribute('aria-label', `Скачать файлы работы №${work.id}`);
+      const message = document.createElement('span');
+      message.className = 'row-detail'; message.setAttribute('role', 'status');
+      actions.append(download, message);
       body.append(tr);
+      updateHistoryDownload(work.id);
     }
     $('#empty-history').hidden = result.works.length > 0;
     $('#empty-history').textContent = 'По выбранным условиям загрузок нет.';

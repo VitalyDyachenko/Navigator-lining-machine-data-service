@@ -1,4 +1,5 @@
 import { fetchWorkHistory } from './api.js';
+import { fetchWorkDownload, downloadFilename } from './work-data.js';
 
 // История поступает с сервера; локальные попытки не являются работами в БД.
 export function connectHistory(view) {
@@ -6,6 +7,24 @@ export function connectHistory(view) {
   let filters = {};
   let controller;
   let timer;
+  const downloads = new Set();
+  view.onHistoryDownload(async id => {
+    if (downloads.has(id)) return;
+    downloads.add(id);
+    view.setHistoryDownload(id, true, 'Готовим ZIP…');
+    try {
+      const blob = await fetchWorkDownload(id, 'archive');
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = downloadFilename(id, '', 'archive');
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      view.setHistoryDownload(id, false, 'ZIP передан браузеру для сохранения.');
+    } catch (error) {
+      view.setHistoryDownload(id, false, error.message, true);
+    } finally { downloads.delete(id); }
+  });
   const visible = () => location.hash.split('?')[0] === '#history' && !document.hidden;
   async function load() {
     clearTimeout(timer);

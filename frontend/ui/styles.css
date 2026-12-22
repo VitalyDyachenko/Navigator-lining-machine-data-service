@@ -211,6 +211,12 @@ select:focus-visible,input:focus-visible { outline:3px solid #3e70bd; outline-of
 .table-scroll { overflow-x:auto; }
 table { width:100%; min-width:720px; border-collapse:collapse; text-align:left; font-size:12.586px; color:#385168; }
 .col-name { width:24.5%; }.col-date { width:21%; }.col-files { width:24%; }
+#history-screen .col-name { width:22%; }
+#history-screen .col-date { width:17%; }
+#history-screen .col-files { width:23%; }
+.history-download { white-space:nowrap; padding:9px 12px; font-size:12px; }
+.history-download:disabled { opacity:.6; }
+#history-body .row-detail.has-error { color:var(--red); }
 th { font-weight:400; color:var(--muted); height:42px; vertical-align:top; }
 th,td { position:relative; padding:8px 16px 8px 0; overflow-wrap:anywhere; }
 thead tr,tbody tr { background: url('table-line.svg') left bottom / 1125px 1px repeat-x; }
